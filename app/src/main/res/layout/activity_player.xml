@@ -1,0 +1,288 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#000000"
+    android:keepScreenOn="true">
+
+    <!-- Media3 Player Surface -->
+    <androidx.media3.ui.PlayerView
+        android:id="@+id/playerView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        app:use_controller="false"
+        app:surface_type="surface_view"
+        app:resize_mode="fit" />
+
+    <!-- Center Buffering Indicator -->
+    <ProgressBar
+        android:id="@+id/loadingSpinner"
+        android:layout_width="64dp"
+        android:layout_height="64dp"
+        android:layout_gravity="center"
+        android:indeterminate="true"
+        android:visibility="gone" />
+
+    <!-- Error Banner -->
+    <TextView
+        android:id="@+id/tvError"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:background="#B3000000"
+        android:padding="16dp"
+        android:textColor="@color/accent_orange"
+        android:textSize="18sp"
+        android:visibility="gone" />
+
+    <!-- TV On-Screen Display (OSD) Overlay -->
+    <RelativeLayout
+        android:id="@+id/layoutOsd"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/bg_osd_overlay"
+        android:clickable="true"
+        android:focusable="false"
+        android:padding="32dp">
+
+        <!-- Top Header: Stream Info & Quality -->
+        <LinearLayout
+            android:id="@+id/topBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_alignParentTop="true"
+            android:gravity="center_vertical"
+            android:clickable="true"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/tvStreamName"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="@color/text_primary"
+                    android:textSize="26sp"
+                    android:textStyle="bold"
+                    tools:text="شبکه سه سیما HD" />
+
+                <TextView
+                    android:id="@+id/tvEpgInfo"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="16sp"
+                    tools:text="در حال پخش: برنامه فوتبال برتر (۲۱:۰۰ - ۲۳:۳۰)" />
+            </LinearLayout>
+
+            <!-- Quality Badge -->
+            <TextView
+                android:id="@+id/tvQualityBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_pill_badge"
+                android:text="FHD 1080p"
+                android:textColor="@color/accent_primary"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <!-- Aspect Ratio Badge -->
+            <TextView
+                android:id="@+id/tvAspectRatioBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:background="@drawable/bg_pill_badge"
+                android:text="Fit (16:9)"
+                android:textColor="@color/text_primary"
+                android:textSize="14sp" />
+        </LinearLayout>
+
+        <!-- Bottom Controls & Scrubber Container -->
+        <LinearLayout
+            android:id="@+id/bottomControlsContainer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_alignParentBottom="true"
+            android:clickable="true"
+            android:orientation="vertical">
+
+            <!-- Scrubber / Seek Bar Row (for VOD & Series) -->
+            <LinearLayout
+                android:id="@+id/layoutScrubber"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="12dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:visibility="gone"
+                tools:visibility="visible">
+
+                <!-- Current Time -->
+                <TextView
+                    android:id="@+id/tvCurrentTime"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="60dp"
+                    android:gravity="center"
+                    android:text="00:00"
+                    android:textColor="#00E5FF"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <!-- Scrubber / Seek Bar -->
+                <androidx.appcompat.widget.AppCompatSeekBar
+                    android:id="@+id/playerSeekBar"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginHorizontal="10dp"
+                    android:maxHeight="6dp"
+                    android:minHeight="6dp"
+                    android:progressDrawable="@drawable/bg_player_seekbar_progress"
+                    android:thumb="@drawable/bg_player_seekbar_thumb"
+                    android:focusable="true"
+                    android:splitTrack="false" />
+
+                <!-- Total Duration -->
+                <TextView
+                    android:id="@+id/tvTotalDuration"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="60dp"
+                    android:gravity="center"
+                    android:text="00:00"
+                    android:textColor="#B0B5C1"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <!-- Bottom Controls Row -->
+            <LinearLayout
+                android:id="@+id/bottomControls"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <!-- Play/Pause (for VOD) -->
+                <ImageButton
+                    android:id="@+id/btnPlayPause"
+                    android:layout_width="52dp"
+                    android:layout_height="52dp"
+                    android:background="@drawable/bg_tv_card"
+                    android:contentDescription="پخش یا توقف"
+                    android:focusable="true"
+                    android:src="@drawable/ic_pause" />
+
+                <!-- Rewind 10s (for VOD) -->
+                <ImageButton
+                    android:id="@+id/btnRewind"
+                    android:layout_width="52dp"
+                    android:layout_height="52dp"
+                    android:layout_marginStart="14dp"
+                    android:background="@drawable/bg_tv_card"
+                    android:contentDescription="۱۰ ثانیه به عقب"
+                    android:focusable="true"
+                    android:src="@drawable/ic_rewind_10"
+                    android:visibility="gone"
+                    tools:visibility="visible" />
+
+                <!-- Forward 10s (for VOD) -->
+                <ImageButton
+                    android:id="@+id/btnForward"
+                    android:layout_width="52dp"
+                    android:layout_height="52dp"
+                    android:layout_marginStart="14dp"
+                    android:background="@drawable/bg_tv_card"
+                    android:contentDescription="۱۰ ثانیه به جلو"
+                    android:focusable="true"
+                    android:src="@drawable/ic_forward_10"
+                    android:visibility="gone"
+                    tools:visibility="visible" />
+
+                <!-- Aspect Ratio Button -->
+                <ImageButton
+                    android:id="@+id/btnAspectRatio"
+                    android:layout_width="52dp"
+                    android:layout_height="52dp"
+                    android:layout_marginStart="14dp"
+                    android:background="@drawable/bg_tv_card"
+                    android:contentDescription="تغییر نسبت تصویر"
+                    android:focusable="true"
+                    android:src="@drawable/ic_aspect_ratio" />
+
+                <!-- Audio Track Selector -->
+                <ImageButton
+                    android:id="@+id/btnAudioTracks"
+                    android:layout_width="52dp"
+                    android:layout_height="52dp"
+                    android:layout_marginStart="14dp"
+                    android:background="@drawable/bg_tv_card"
+                    android:contentDescription="انتخاب زبان صدا"
+                    android:focusable="true"
+                    android:src="@drawable/ic_audiotrack" />
+
+                <!-- Subtitles Selector -->
+                <ImageButton
+                    android:id="@+id/btnSubtitles"
+                    android:layout_width="52dp"
+                    android:layout_height="52dp"
+                    android:layout_marginStart="14dp"
+                    android:background="@drawable/bg_tv_card"
+                    android:contentDescription="انتخاب زیرنویس"
+                    android:focusable="true"
+                    android:src="@drawable/ic_subtitles" />
+
+                <!-- Quick Channel List Trigger -->
+                <ImageButton
+                    android:id="@+id/btnQuickList"
+                    android:layout_width="52dp"
+                    android:layout_height="52dp"
+                    android:layout_marginStart="14dp"
+                    android:background="@drawable/bg_tv_card"
+                    android:contentDescription="لیست شبکه‌ها"
+                    android:focusable="true"
+                    android:src="@drawable/ic_channel_list" />
+
+            </LinearLayout>
+
+        </LinearLayout>
+
+    </RelativeLayout>
+
+    <!-- Side Quick Channel Drawer for D-Pad Zapping -->
+    <LinearLayout
+        android:id="@+id/sideChannelDrawer"
+        android:layout_width="360dp"
+        android:layout_height="match_parent"
+        android:layout_gravity="end"
+        android:background="#F20F1016"
+        android:orientation="vertical"
+        android:padding="20dp"
+        android:visibility="gone">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="شبکه‌های این دسته"
+            android:textColor="@color/accent_primary"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rvQuickChannels"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_marginTop="16dp"
+            android:focusable="true" />
+    </LinearLayout>
+
+</FrameLayout>

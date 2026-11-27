@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Unplayed Background Track -->
+    <item android:id="@android:id/background">
+        <shape android:shape="rectangle">
+            <corners android:radius="3dp" />
+            <solid android:color="#4DFFFFFF" />
+            <size android:height="6dp" />
+        </shape>
+    </item>
+    <!-- Buffered Track (secondaryProgress) -->
+    <item android:id="@android:id/secondaryProgress">
+        <clip>
+            <shape android:shape="rectangle">
+                <corners android:radius="3dp" />
+                <solid android:color="#80FFFFFF" />
+                <size android:height="6dp" />
+            </shape>
+        </clip>
+    </item>
+    <!-- Played Progress Track -->
+    <item android:id="@android:id/progress">
+        <clip>
+            <shape android:shape="rectangle">
+                <corners android:radius="3dp" />
+                <gradient
+                    android:startColor="#00B0FF"
+                    android:endColor="#00E5FF"
+                    android:angle="0" />
+                <size android:height="6dp" />
+            </shape>
+        </clip>
+    </item>
+</layer-list>

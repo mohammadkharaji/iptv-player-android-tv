@@ -1,0 +1,23 @@
+# Gradle & Kotlin caches
+.gradle/
+.kotlin/
+build/
+app/build/
+
+# Local environment & IDE
+local.properties
+*.iml
+.idea/
+.DS_Store
+Thumbs.db
+
+# Keystores & APKs
+*.jks
+*.keystore
+*.apk
+*.aab
+
+# Temp / scratch files
+sqlitejdbc.dll
+test.txt
+*.log

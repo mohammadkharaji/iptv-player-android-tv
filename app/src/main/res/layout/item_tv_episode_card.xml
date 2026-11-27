@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="300dp"
+    android:layout_height="wrap_content"
+    android:layout_marginEnd="16dp"
+    android:background="@drawable/bg_home_card"
+    android:foreground="@drawable/fg_apple_card"
+    android:clickable="true"
+    android:clipToOutline="true"
+    android:focusable="true"
+    android:orientation="vertical"
+    android:padding="8dp">
+
+    <!-- 16:9 Episode Thumbnail with Play Icon & Badges -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="150dp"
+        android:clipToOutline="true">
+
+        <ImageView
+            android:id="@+id/ivEpisodeThumb"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:scaleType="centerCrop"
+            android:src="@drawable/bg_tv_card"
+            android:contentDescription="Episode Thumbnail" />
+
+        <!-- Gradient Scrim for Contrast -->
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/bg_apple_card_scrim" />
+
+        <!-- Center Frosted Play Icon -->
+        <ImageView
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_gravity="center"
+            android:background="@drawable/bg_pill_badge"
+            android:padding="10dp"
+            android:src="@drawable/ic_play"
+            app:tint="@android:color/white"
+            android:contentDescription="Play Episode" />
+
+        <!-- Duration Badge -->
+        <TextView
+            android:id="@+id/tvEpisodeDuration"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|end"
+            android:layout_margin="8dp"
+            android:background="@drawable/bg_apple_badge"
+            android:paddingHorizontal="6dp"
+            android:paddingVertical="3dp"
+            android:textColor="@color/text_primary"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            tools:text="49:10" />
+
+        <!-- Episode Number Badge -->
+        <TextView
+            android:id="@+id/tvEpisodeNumBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|start"
+            android:layout_margin="8dp"
+            android:background="@drawable/bg_pill_badge"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="3dp"
+            android:textColor="@color/accent_gold"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            tools:text="E01" />
+
+        <!-- Watched / In-Progress Badge -->
+        <TextView
+            android:id="@+id/tvEpisodeWatchedBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|end"
+            android:layout_margin="8dp"
+            android:background="@drawable/bg_pill_badge"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="3dp"
+            android:textColor="@color/accent_emerald"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:visibility="gone"
+            tools:text="✓ دیده شده"
+            tools:visibility="visible" />
+
+        <!-- Watch Progress Bar -->
+        <ProgressBar
+            android:id="@+id/pbEpisodeProgress"
+            style="@android:style/Widget.ProgressBar.Horizontal"
+            android:layout_width="match_parent"
+            android:layout_height="3dp"
+            android:layout_gravity="bottom"
+            android:max="100"
+            android:progressDrawable="@drawable/bg_player_seekbar_progress"
+            android:visibility="gone"
+            tools:progress="60"
+            tools:visibility="visible" />
+    </FrameLayout>
+
+    <!-- Title & Description -->
+    <TextView
+        android:id="@+id/tvEpisodeTitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:textColor="@color/text_primary"
+        android:textSize="15sp"
+        android:textStyle="bold"
+        tools:text="قسمت ۱: نام اپیزود" />
+
+    <TextView
+        android:id="@+id/tvEpisodePlot"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:layout_marginBottom="4dp"
+        android:ellipsize="end"
+        android:lineSpacingExtra="2dp"
+        android:maxLines="2"
+        android:textColor="@color/text_muted"
+        android:textSize="12sp"
+        tools:text="خلاصه داستان این قسمت از سریال..." />
+
+</LinearLayout>

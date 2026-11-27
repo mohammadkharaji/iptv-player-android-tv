@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg_dark"
+    android:orientation="horizontal"
+    android:padding="40dp">
+
+    <!-- Left Column: Account & Subscription Summary -->
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:background="@drawable/bg_tv_card"
+        android:orientation="vertical"
+        android:padding="28dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="مشخصات اشتراک IPTV"
+            android:textColor="@color/accent_primary"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvSettingsUser"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:textColor="@color/text_primary"
+            android:textSize="16sp"
+            tools:text="نام کاربری: user123" />
+
+        <TextView
+            android:id="@+id/tvSettingsServer"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:textColor="@color/text_secondary"
+            android:textSize="14sp"
+            tools:text="آدرس سرور: http://example.com" />
+
+        <TextView
+            android:id="@+id/tvSettingsExp"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:textColor="@color/accent_gold"
+            android:textSize="16sp"
+            tools:text="تاریخ انقضا: 2026-12-31" />
+
+        <TextView
+            android:id="@+id/tvSettingsConnections"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:textColor="@color/text_secondary"
+            android:textSize="14sp"
+            tools:text="اتصال همزمان مجاز: 1 کاربر" />
+
+        <TextView
+            android:id="@+id/tvSettingsMac"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:textColor="@color/accent_primary"
+            android:textSize="15sp"
+            tools:text="MAC: 00:1A:79:00:00:00" />
+
+    </LinearLayout>
+
+    <!-- Right Column: Settings Actions -->
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_marginStart="24dp"
+        android:layout_weight="1.2"
+        android:orientation="vertical">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="تنظیمات پخش و حساب"
+            android:textColor="@color/text_primary"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <!-- Refresh Data Button -->
+        <Button
+            android:id="@+id/btnSettingsRefresh"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginTop="24dp"
+            android:background="@drawable/bg_tv_card"
+            android:focusable="true"
+            android:gravity="start|center_vertical"
+            android:paddingHorizontal="24dp"
+            android:text="⟳ همگام‌سازی مجدد لیست کانال‌ها و EPG"
+            android:textColor="@color/text_primary"
+            android:textSize="16sp" />
+
+        <!-- Clear Cache Button -->
+        <Button
+            android:id="@+id/btnSettingsClearCache"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginTop="14dp"
+            android:background="@drawable/bg_tv_card"
+            android:focusable="true"
+            android:gravity="start|center_vertical"
+            android:paddingHorizontal="24dp"
+            android:text="🗑 پاک‌سازی حافظه کش برنامه"
+            android:textColor="@color/text_secondary"
+            android:textSize="16sp" />
+
+        <!-- Login / Switch Account Button -->
+        <Button
+            android:id="@+id/btnSettingsLogin"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginTop="14dp"
+            android:background="@drawable/bg_tv_card"
+            android:focusable="true"
+            android:gravity="start|center_vertical"
+            android:paddingHorizontal="24dp"
+            android:text="👤 ورود با حساب دیگر / تغییر اکانت (Login)"
+            android:textColor="@color/accent_primary"
+            android:textSize="16sp" />
+
+        <!-- Logout Button -->
+        <Button
+            android:id="@+id/btnSettingsLogout"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginTop="14dp"
+            android:background="@drawable/bg_tv_card"
+            android:focusable="true"
+            android:gravity="start|center_vertical"
+            android:paddingHorizontal="24dp"
+            android:text="🚪 خروج از حساب کاربری (Logout)"
+            android:textColor="@color/accent_orange"
+            android:textSize="16sp" />
+
+    </LinearLayout>
+
+</LinearLayout>
