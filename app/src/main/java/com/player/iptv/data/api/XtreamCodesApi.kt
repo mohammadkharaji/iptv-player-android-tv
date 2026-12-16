@@ -1,7 +1,6 @@
 package com.player.iptv.data.api
 
 import com.google.gson.JsonElement
-import okhttp3.ResponseBody
 import retrofit2.Response
 import retrofit2.http.GET
 import retrofit2.http.Query
@@ -106,16 +105,4 @@ interface XtreamCodesApi {
         @Query("password") password: String,
         @Query("stream_id") streamId: Int
     ): Response<JsonElement>
-
-    /**
-     * Download M3U / M3U_PLUS playlist.
-     * URL: get.php?username={user}&password={pass}&type=m3u_plus&output=ts
-     */
-    @GET("get.php")
-    suspend fun downloadM3uPlaylist(
-        @Query("username") username: String,
-        @Query("password") password: String,
-        @Query("type") type: String = "m3u_plus",
-        @Query("output") output: String = "ts"
-    ): Response<ResponseBody>
 }
