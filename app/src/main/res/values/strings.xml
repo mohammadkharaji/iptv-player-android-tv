@@ -16,5 +16,4 @@
     <string name="password">Password</string>
     <string name="server_url">Server URL (e.g. http://domain.com:8080)</string>
     <string name="btn_login">Connect</string>
-    <string name="btn_m3u_file">Load M3U File / URL</string>
 </resources>

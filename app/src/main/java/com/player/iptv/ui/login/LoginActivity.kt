@@ -9,9 +9,6 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.lifecycleScope
-import com.player.iptv.R
-import com.player.iptv.ui.home.HomeActivity
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
