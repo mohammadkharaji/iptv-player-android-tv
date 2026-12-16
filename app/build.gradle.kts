@@ -68,7 +68,6 @@ dependencies {
     implementation(libs.material)
     implementation(libs.androidx.constraintlayout)
     implementation(libs.androidx.leanback)
-    implementation(libs.androidx.leanback.preference)
 
     // Media3 / ExoPlayer (Advanced HLS/TS/RTSP streaming)
     implementation(libs.androidx.media3.exoplayer)
