@@ -115,6 +115,11 @@ class WatchProgressManager(context: Context) {
             .apply()
     }
 
+    fun getLastSeenTimestamp(contentType: String, streamId: Int): Long {
+        if (streamId <= 0) return 0L
+        return prefs.getLong("last_seen_${contentType}_$streamId", 0L)
+    }
+
     fun getLastSeenIds(type: String): List<Int> {
         val prefix = "last_seen_${type}_"
         return prefs.all.entries

@@ -20,7 +20,9 @@ import com.player.iptv.data.api.ApiClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 @UnstableApi
@@ -45,10 +47,13 @@ class IptvPlayerManager(
     private var currentAspectRatioMode: AspectRatioMode = AspectRatioMode.FIT
     private var retryCount = 0
     private val maxRetries = 8
-    private val scope = CoroutineScope(Dispatchers.Main + Job())
+    private var scope = CoroutineScope(Dispatchers.Main + Job())
 
     fun initializePlayer(playerView: PlayerView) {
         if (player != null) return
+        if (!scope.isActive) {
+            scope = CoroutineScope(Dispatchers.Main + Job())
+        }
 
         // 1. Renderers factory with software extension fallback for codecs (AC3, EAC3, DTS)
         val renderersFactory = DefaultRenderersFactory(context).apply {
@@ -163,6 +168,7 @@ class IptvPlayerManager(
     }
 
     fun release() {
+        scope.cancel()
         player?.apply {
             removeListener(playerEventListener)
             stop()

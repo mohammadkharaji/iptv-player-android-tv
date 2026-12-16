@@ -43,7 +43,7 @@
                 android:layout_height="wrap_content"
                 android:background="@drawable/bg_apple_badge"
                 android:textColor="@color/text_muted"
-                android:textSize="11sp"
+                android:textSize="12sp"
                 tools:text="48 دسته" />
         </LinearLayout>
 
@@ -54,15 +54,17 @@
             android:layout_marginTop="6dp"
             android:clipToPadding="false"
             android:focusable="true"
-            android:nextFocusRight="@+id/etVodSearch" />
+            android:nextFocusLeft="@+id/rvVodGrid" />
     </LinearLayout>
 
-    <!-- 2. Right Pane: Header (Category Title + Controls) & Poster Grid -->
+    <!-- 2. Left Pane (in RTL): Header (Category Title + Controls) & Poster Grid -->
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="match_parent"
         android:layout_marginStart="14dp"
         android:layout_weight="1"
+        android:clipChildren="false"
+        android:clipToPadding="false"
         android:orientation="vertical">
 
         <!-- Top Header: Title & Badges Row -->
@@ -135,10 +137,10 @@
                     android:maxLines="1"
                     android:textColor="@color/text_primary"
                     android:textColorHint="@color/text_muted"
-                    android:textSize="12sp"
+                    android:textSize="14sp"
                     android:nextFocusDown="@+id/rvVodGrid"
-                    android:nextFocusLeft="@+id/rvVodCategories"
-                    android:nextFocusRight="@+id/btnSortRecent" />
+                    android:nextFocusRight="@+id/rvVodCategories"
+                    android:nextFocusLeft="@+id/btnSortRecent" />
 
                 <ImageView
                     android:id="@+id/btnVodSearchClear"
@@ -169,11 +171,11 @@
                     android:paddingHorizontal="12dp"
                     android:text="تازه‌ترین‌ها"
                     android:textColor="@color/text_sort_chip"
-                    android:textSize="11sp"
+                    android:textSize="13sp"
                     android:textStyle="bold"
                     app:backgroundTint="@null"
-                    android:nextFocusLeft="@+id/etVodSearch"
-                    android:nextFocusRight="@+id/btnSortRating"
+                    android:nextFocusRight="@+id/etVodSearch"
+                    android:nextFocusLeft="@+id/btnSortRating"
                     android:nextFocusDown="@+id/rvVodGrid" />
 
                 <!-- 2. Sort by Rating -->
@@ -187,11 +189,11 @@
                     android:paddingHorizontal="12dp"
                     android:text="★ برترین امتیاز"
                     android:textColor="@color/text_sort_chip"
-                    android:textSize="11sp"
+                    android:textSize="13sp"
                     android:textStyle="bold"
                     app:backgroundTint="@null"
-                    android:nextFocusLeft="@+id/btnSortRecent"
-                    android:nextFocusRight="@+id/btnSortName"
+                    android:nextFocusRight="@+id/btnSortRecent"
+                    android:nextFocusLeft="@+id/btnSortName"
                     android:nextFocusDown="@+id/rvVodGrid" />
 
                 <!-- 3. Sort by Name A-Z -->
@@ -204,11 +206,11 @@
                     android:paddingHorizontal="12dp"
                     android:text="الفبا (A-Z)"
                     android:textColor="@color/text_sort_chip"
-                    android:textSize="11sp"
+                    android:textSize="13sp"
                     android:textStyle="bold"
                     app:backgroundTint="@null"
-                    android:nextFocusLeft="@+id/btnSortRating"
-                    android:nextFocusRight="@+id/btnSortName"
+                    android:nextFocusRight="@+id/btnSortRating"
+                    android:nextFocusLeft="@+id/btnSortName"
                     android:nextFocusDown="@+id/rvVodGrid" />
             </LinearLayout>
         </LinearLayout>
@@ -217,17 +219,21 @@
         <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="1">
+            android:layout_weight="1"
+            android:clipChildren="false"
+            android:clipToPadding="false">
 
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/rvVodGrid"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
+                android:clipChildren="false"
                 android:clipToPadding="false"
+                android:padding="4dp"
                 android:paddingBottom="24dp"
                 android:focusable="true"
                 android:nextFocusUp="@+id/btnSortRecent"
-                android:nextFocusLeft="@+id/rvVodCategories" />
+                android:nextFocusRight="@+id/rvVodCategories" />
 
             <!-- Skeleton Loader for VOD Poster Grid -->
             <LinearLayout

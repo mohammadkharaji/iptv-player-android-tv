@@ -9,6 +9,7 @@ import com.player.iptv.data.repository.AuthRepository
 import com.player.iptv.data.repository.AuthResult
 import com.player.iptv.data.repository.IptvRepository
 import com.player.iptv.data.repository.SyncProgress
+import com.player.iptv.tv.TvChannelSyncScheduler
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -63,6 +64,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                                 _uiState.value = LoginUiState.Syncing(progress.step, progress.percentage)
                             }
                             is SyncProgress.Completed -> {
+                                TvChannelSyncScheduler.enqueueImmediateSync(getApplication())
                                 _uiState.value = LoginUiState.Success
                             }
                             is SyncProgress.Failed -> {

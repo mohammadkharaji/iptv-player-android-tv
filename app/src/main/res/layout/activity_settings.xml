@@ -4,6 +4,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/bg_dark"
+    android:layoutDirection="rtl"
     android:orientation="horizontal"
     android:padding="40dp">
 
@@ -69,6 +70,15 @@
             android:textSize="15sp"
             tools:text="MAC: 00:1A:79:00:00:00" />
 
+        <TextView
+            android:id="@+id/tvSettingsVersion"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:textColor="@color/text_muted"
+            android:textSize="14sp"
+            tools:text="نسخه فعلی: 1.0.0" />
+
     </LinearLayout>
 
     <!-- Right Column: Settings Actions -->
@@ -113,6 +123,20 @@
             android:paddingHorizontal="24dp"
             android:text="🗑 پاک‌سازی حافظه کش برنامه"
             android:textColor="@color/text_secondary"
+            android:textSize="16sp" />
+
+        <!-- Check For App Update Button -->
+        <Button
+            android:id="@+id/btnSettingsCheckUpdate"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginTop="14dp"
+            android:background="@drawable/bg_tv_card"
+            android:focusable="true"
+            android:gravity="start|center_vertical"
+            android:paddingHorizontal="24dp"
+            android:text="⬆ بررسی به‌روزرسانی برنامه"
+            android:textColor="@color/accent_emerald"
             android:textSize="16sp" />
 
         <!-- Login / Switch Account Button -->

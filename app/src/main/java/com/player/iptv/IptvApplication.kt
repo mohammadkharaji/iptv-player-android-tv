@@ -2,6 +2,7 @@ package com.player.iptv
 
 import android.app.Application
 import com.player.iptv.data.db.AppDatabase
+import com.player.iptv.tv.TvChannelSyncScheduler
 
 class IptvApplication : Application() {
 
@@ -12,6 +13,7 @@ class IptvApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        TvChannelSyncScheduler.schedulePeriodicSync(this)
     }
 
     companion object {

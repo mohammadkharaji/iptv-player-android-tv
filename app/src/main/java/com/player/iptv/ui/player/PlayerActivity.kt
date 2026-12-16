@@ -6,6 +6,7 @@ import android.os.Looper
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.animation.DecelerateInterpolator
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -13,6 +14,7 @@ import android.widget.RelativeLayout
 import android.widget.SeekBar
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.AppCompatButton
 import androidx.appcompat.widget.AppCompatSeekBar
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.util.UnstableApi
@@ -24,9 +26,15 @@ import com.player.iptv.R
 import com.player.iptv.core.constants.AppConstants
 import com.player.iptv.core.session.SessionManager
 import com.player.iptv.data.db.entity.StreamEntity
+import com.player.iptv.data.repository.IptvRepository
 import com.player.iptv.player.AspectRatioMode
 import com.player.iptv.player.IptvPlayerManager
 import com.player.iptv.player.TrackHelper
+import com.player.iptv.tv.TvChannelSyncScheduler
+import com.player.iptv.ui.live.LiveChannelsActivity
+import com.player.iptv.ui.tv.TvFocusHelper
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -58,8 +66,17 @@ class PlayerActivity : AppCompatActivity(), IptvPlayerManager.PlaybackListener {
     private lateinit var btnSubtitles: ImageButton
     private lateinit var btnQuickList: ImageButton
 
+    // Next Episode Auto-Play Overlay
+    private lateinit var nextEpisodeOverlay: LinearLayout
+    private lateinit var tvNextEpCountdown: TextView
+    private lateinit var tvNextEpTitle: TextView
+    private lateinit var pbNextEpCountdown: ProgressBar
+    private lateinit var btnPlayNextNow: AppCompatButton
+    private lateinit var btnCancelNextEp: AppCompatButton
+
     private lateinit var playerManager: IptvPlayerManager
     private lateinit var sessionManager: SessionManager
+    private lateinit var iptvRepository: IptvRepository
     private lateinit var watchProgressManager: com.player.iptv.core.session.WatchProgressManager
     private lateinit var quickChannelAdapter: QuickChannelAdapter
 
@@ -68,6 +85,21 @@ class PlayerActivity : AppCompatActivity(), IptvPlayerManager.PlaybackListener {
     private var currentCategoryId: String = ""
     private var allChannelsInGroup = listOf<StreamEntity>()
     private var currentChannelIndex = -1
+    private var epgJob: Job? = null
+    private var isSideDrawerOpen = false
+    private var watchNextSynced = false
+    private val uiInterpolator = DecelerateInterpolator()
+
+    // Series Next Episode Queue state
+    private var seriesId: Int = -1
+    private var episodeQueueIds: IntArray = intArrayOf()
+    private var episodeQueueTitles: ArrayList<String> = arrayListOf()
+    private var episodeQueueUrls: ArrayList<String> = arrayListOf()
+    private var episodeQueueExts: ArrayList<String> = arrayListOf()
+    private var currentQueueIndex: Int = 0
+    private var hasCancelledNextEpForCurrent: Boolean = false
+    private var isNextEpisodeOverlayVisible: Boolean = false
+    private var nextEpisodeJob: Job? = null
 
     private val osdHandler = Handler(Looper.getMainLooper())
     private val hideOsdRunnable = Runnable { hideOsd() }
@@ -93,6 +125,10 @@ class PlayerActivity : AppCompatActivity(), IptvPlayerManager.PlaybackListener {
         setContentView(R.layout.activity_player)
 
         sessionManager = SessionManager(this)
+        iptvRepository = IptvRepository(
+            (application as IptvApplication).database,
+            sessionManager
+        )
         watchProgressManager = com.player.iptv.core.session.WatchProgressManager(this)
 
         // Read intent extras
@@ -102,9 +138,22 @@ class PlayerActivity : AppCompatActivity(), IptvPlayerManager.PlaybackListener {
         currentStreamType = intent.getStringExtra(EXTRA_STREAM_TYPE) ?: AppConstants.TYPE_LIVE
         currentCategoryId = intent.getStringExtra(EXTRA_CATEGORY_ID) ?: ""
 
+        // Read optional series episode queue extras
+        seriesId = intent.getIntExtra(EXTRA_SERIES_ID, -1)
+        episodeQueueIds = intent.getIntArrayExtra(EXTRA_EPISODE_QUEUE_IDS) ?: intArrayOf()
+        episodeQueueTitles = intent.getStringArrayListExtra(EXTRA_EPISODE_QUEUE_TITLES) ?: arrayListOf()
+        episodeQueueUrls = intent.getStringArrayListExtra(EXTRA_EPISODE_QUEUE_URLS) ?: arrayListOf()
+        episodeQueueExts = intent.getStringArrayListExtra(EXTRA_EPISODE_QUEUE_EXTS) ?: arrayListOf()
+        currentQueueIndex = intent.getIntExtra(EXTRA_EPISODE_QUEUE_INDEX, 0).coerceAtLeast(0)
+
         initViews(streamName)
         setupPlayer(streamUrl)
-        setupQuickChannelDrawer()
+        if (currentStreamType == AppConstants.TYPE_LIVE) {
+            setupQuickChannelDrawer()
+            loadCurrentChannelEpg(currentStreamId)
+        } else {
+            tvEpgInfo.visibility = View.GONE
+        }
         scheduleHideOsd()
     }
 
@@ -131,6 +180,22 @@ class PlayerActivity : AppCompatActivity(), IptvPlayerManager.PlaybackListener {
         btnAudioTracks = findViewById(R.id.btnAudioTracks)
         btnSubtitles = findViewById(R.id.btnSubtitles)
         btnQuickList = findViewById(R.id.btnQuickList)
+
+        nextEpisodeOverlay = findViewById(R.id.nextEpisodeOverlay)
+        tvNextEpCountdown = findViewById(R.id.tvNextEpCountdown)
+        tvNextEpTitle = findViewById(R.id.tvNextEpTitle)
+        pbNextEpCountdown = findViewById(R.id.pbNextEpCountdown)
+        btnPlayNextNow = findViewById(R.id.btnPlayNextNow)
+        btnCancelNextEp = findViewById(R.id.btnCancelNextEp)
+
+        btnPlayNextNow.setOnClickListener {
+            playNextQueuedEpisode()
+        }
+        btnCancelNextEp.setOnClickListener {
+            cancelNextEpisodeOverlay()
+        }
+        TvFocusHelper.attachButtonFocus(btnPlayNextNow)
+        TvFocusHelper.attachButtonFocus(btnCancelNextEp)
 
         tvStreamName.text = name
 
@@ -233,6 +298,15 @@ class PlayerActivity : AppCompatActivity(), IptvPlayerManager.PlaybackListener {
             toggleSideDrawer()
             resetOsdTimer()
         }
+
+        // Attach smooth TV focus animation to OSD buttons
+        TvFocusHelper.attachButtonFocus(btnPlayPause)
+        TvFocusHelper.attachButtonFocus(btnRewind)
+        TvFocusHelper.attachButtonFocus(btnForward)
+        TvFocusHelper.attachButtonFocus(btnAspectRatio)
+        TvFocusHelper.attachButtonFocus(btnAudioTracks)
+        TvFocusHelper.attachButtonFocus(btnSubtitles)
+        TvFocusHelper.attachButtonFocus(btnQuickList)
     }
 
     private fun setupPlayer(url: String?) {
@@ -278,18 +352,58 @@ class PlayerActivity : AppCompatActivity(), IptvPlayerManager.PlaybackListener {
     private fun setupQuickChannelDrawer() {
         quickChannelAdapter = QuickChannelAdapter { selectedChannel ->
             playChannel(selectedChannel)
-            sideChannelDrawer.visibility = View.GONE
+            hideSideDrawer()
         }
         rvQuickChannels.layoutManager = LinearLayoutManager(this)
         rvQuickChannels.adapter = quickChannelAdapter
 
-        // Load channel list for this category
+        // Load channel list for this category (handle virtual categories all_channels / favorites)
         val db = (application as IptvApplication).database
         lifecycleScope.launch {
-            db.streamDao().getStreamsByCategory(currentCategoryId).collectLatest { list ->
+            val flow = when (currentCategoryId) {
+                "", LiveChannelsActivity.CATEGORY_ALL -> db.streamDao().getStreamsByType(AppConstants.TYPE_LIVE)
+                LiveChannelsActivity.CATEGORY_FAVORITES, "favorites" -> db.streamDao().getFavoriteStreams()
+                else -> db.streamDao().getStreamsByCategory(currentCategoryId)
+            }
+            flow.collectLatest { list ->
                 allChannelsInGroup = list
                 currentChannelIndex = list.indexOfFirst { it.streamId == currentStreamId }
                 quickChannelAdapter.submitList(list, currentStreamId)
+            }
+        }
+    }
+
+    private fun loadCurrentChannelEpg(streamId: Int) {
+        epgJob?.cancel()
+        if (currentStreamType != AppConstants.TYPE_LIVE || streamId <= 0) {
+            tvEpgInfo.visibility = View.GONE
+            return
+        }
+        epgJob = lifecycleScope.launch {
+            val stream = allChannelsInGroup.firstOrNull { it.streamId == streamId }
+                ?: iptvRepository.getStreamById(streamId)
+            val epgId = stream?.epgChannelId
+            if (epgId.isNullOrBlank()) {
+                tvEpgInfo.visibility = View.GONE
+                return@launch
+            }
+
+            var currentEpg = iptvRepository.getCurrentEpg(epgId)
+            if (currentEpg == null) {
+                iptvRepository.fetchChannelEpg(streamId, epgId)
+                currentEpg = iptvRepository.getCurrentEpg(epgId)
+            }
+
+            if (currentEpg != null) {
+                val timePart = if (!currentEpg.startFormatted.isNullOrEmpty() && !currentEpg.endFormatted.isNullOrEmpty()) {
+                    " (${currentEpg.startFormatted} - ${currentEpg.endFormatted})"
+                } else {
+                    ""
+                }
+                tvEpgInfo.text = "در حال پخش: ${currentEpg.title}$timePart"
+                tvEpgInfo.visibility = View.VISIBLE
+            } else {
+                tvEpgInfo.visibility = View.GONE
             }
         }
     }
@@ -300,6 +414,7 @@ class PlayerActivity : AppCompatActivity(), IptvPlayerManager.PlaybackListener {
         val url = sessionManager.buildLiveStreamUrl(channel.streamId)
         playerManager.playStream(url)
         quickChannelAdapter.submitList(allChannelsInGroup, currentStreamId)
+        loadCurrentChannelEpg(channel.streamId)
         showOsd()
     }
 
@@ -366,6 +481,18 @@ class PlayerActivity : AppCompatActivity(), IptvPlayerManager.PlaybackListener {
     // Android TV Remote D-Pad & Key Handling
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN) {
+            if (isNextEpisodeOverlayVisible) {
+                when (event.keyCode) {
+                    KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> {
+                        cancelNextEpisodeOverlay()
+                        return true
+                    }
+                    KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                        return super.dispatchKeyEvent(event)
+                    }
+                }
+            }
             when (event.keyCode) {
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_SPACE -> {
                     if (!isOsdVisible) {
@@ -385,11 +512,14 @@ class PlayerActivity : AppCompatActivity(), IptvPlayerManager.PlaybackListener {
                         return true
                     }
                 }
-                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_STEP_BACKWARD -> {
+                KeyEvent.KEYCODE_DPAD_LEFT -> {
                     if (currentStreamType != AppConstants.TYPE_LIVE) {
-                        playerManager.seekBackward(10_000)
-                        showOsd()
-                        return true
+                        // Only intercept DPAD_LEFT for direct seeking when OSD is hidden or seekbar is focused
+                        if (!isOsdVisible || playerSeekBar.hasFocus()) {
+                            playerManager.seekBackward(10_000)
+                            showOsd()
+                            return true
+                        }
                     } else {
                         if (!isOsdVisible) {
                             toggleSideDrawer()
@@ -397,7 +527,24 @@ class PlayerActivity : AppCompatActivity(), IptvPlayerManager.PlaybackListener {
                         }
                     }
                 }
-                KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_STEP_FORWARD -> {
+                KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_STEP_BACKWARD -> {
+                    if (currentStreamType != AppConstants.TYPE_LIVE) {
+                        playerManager.seekBackward(10_000)
+                        showOsd()
+                        return true
+                    }
+                }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    if (currentStreamType != AppConstants.TYPE_LIVE) {
+                        // Only intercept DPAD_RIGHT for direct seeking when OSD is hidden or seekbar is focused
+                        if (!isOsdVisible || playerSeekBar.hasFocus()) {
+                            playerManager.seekForward(10_000)
+                            showOsd()
+                            return true
+                        }
+                    }
+                }
+                KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_STEP_FORWARD -> {
                     if (currentStreamType != AppConstants.TYPE_LIVE) {
                         playerManager.seekForward(10_000)
                         showOsd()
@@ -410,8 +557,12 @@ class PlayerActivity : AppCompatActivity(), IptvPlayerManager.PlaybackListener {
                     return true
                 }
                 KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> {
-                    if (sideChannelDrawer.visibility == View.VISIBLE) {
-                        sideChannelDrawer.visibility = View.GONE
+                    if (isNextEpisodeOverlayVisible) {
+                        cancelNextEpisodeOverlay()
+                        return true
+                    }
+                    if (isSideDrawerOpen) {
+                        hideSideDrawer()
                         return true
                     }
                     saveCurrentProgress(sync = true)
@@ -426,8 +577,12 @@ class PlayerActivity : AppCompatActivity(), IptvPlayerManager.PlaybackListener {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (sideChannelDrawer.visibility == View.VISIBLE) {
-            sideChannelDrawer.visibility = View.GONE
+        if (isNextEpisodeOverlayVisible) {
+            cancelNextEpisodeOverlay()
+            return
+        }
+        if (isSideDrawerOpen) {
+            hideSideDrawer()
             return
         }
         saveCurrentProgress(sync = true)
@@ -446,6 +601,13 @@ class PlayerActivity : AppCompatActivity(), IptvPlayerManager.PlaybackListener {
             playerSeekBar.secondaryProgress = buffered.toInt()
             tvCurrentTime.text = formatTime(position)
             tvTotalDuration.text = formatTime(duration)
+        }
+
+        if (duration > 60_000L && hasNextQueuedEpisode() && !hasCancelledNextEpForCurrent && !isNextEpisodeOverlayVisible) {
+            val remaining = duration - position
+            if (remaining in 1L..15_000L) {
+                showNextEpisodeOverlay()
+            }
         }
     }
 
@@ -473,16 +635,37 @@ class PlayerActivity : AppCompatActivity(), IptvPlayerManager.PlaybackListener {
 
     private fun showOsd() {
         if (!isOsdVisible) {
-            layoutOsd.visibility = View.VISIBLE
             isOsdVisible = true
+            layoutOsd.animate().cancel()
+            layoutOsd.alpha = 0f
+            layoutOsd.translationY = 18f
+            layoutOsd.visibility = View.VISIBLE
+            layoutOsd.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setDuration(180L)
+                .setInterpolator(uiInterpolator)
+                .start()
         }
         updateProgressUI()
         resetOsdTimer()
     }
 
     private fun hideOsd() {
-        layoutOsd.visibility = View.GONE
+        if (!isOsdVisible) return
         isOsdVisible = false
+        layoutOsd.animate().cancel()
+        layoutOsd.animate()
+            .alpha(0f)
+            .translationY(18f)
+            .setDuration(180L)
+            .setInterpolator(uiInterpolator)
+            .withEndAction {
+                if (!isOsdVisible) {
+                    layoutOsd.visibility = View.GONE
+                }
+            }
+            .start()
     }
 
     private fun resetOsdTimer() {
@@ -494,12 +677,44 @@ class PlayerActivity : AppCompatActivity(), IptvPlayerManager.PlaybackListener {
         osdHandler.postDelayed(hideOsdRunnable, 5000)
     }
 
+    private fun showSideDrawer() {
+        if (isSideDrawerOpen) return
+        isSideDrawerOpen = true
+        sideChannelDrawer.animate().cancel()
+        sideChannelDrawer.alpha = 0f
+        sideChannelDrawer.translationX = -48f
+        sideChannelDrawer.visibility = View.VISIBLE
+        sideChannelDrawer.animate()
+            .alpha(1f)
+            .translationX(0f)
+            .setDuration(180L)
+            .setInterpolator(uiInterpolator)
+            .start()
+        rvQuickChannels.requestFocus()
+    }
+
+    private fun hideSideDrawer() {
+        if (!isSideDrawerOpen) return
+        isSideDrawerOpen = false
+        sideChannelDrawer.animate().cancel()
+        sideChannelDrawer.animate()
+            .alpha(0f)
+            .translationX(-48f)
+            .setDuration(180L)
+            .setInterpolator(uiInterpolator)
+            .withEndAction {
+                if (!isSideDrawerOpen) {
+                    sideChannelDrawer.visibility = View.GONE
+                }
+            }
+            .start()
+    }
+
     private fun toggleSideDrawer() {
-        if (sideChannelDrawer.visibility == View.VISIBLE) {
-            sideChannelDrawer.visibility = View.GONE
+        if (isSideDrawerOpen) {
+            hideSideDrawer()
         } else {
-            sideChannelDrawer.visibility = View.VISIBLE
-            rvQuickChannels.requestFocus()
+            showSideDrawer()
         }
     }
 
@@ -531,7 +746,121 @@ class PlayerActivity : AppCompatActivity(), IptvPlayerManager.PlaybackListener {
     override fun onPlaybackEnded() {
         if (currentStreamType != AppConstants.TYPE_LIVE && currentStreamId > 0) {
             watchProgressManager.markCompleted(currentStreamId)
+            watchNextSynced = true
+            TvChannelSyncScheduler.enqueueWatchNextSync(this)
         }
+        if (hasNextQueuedEpisode() && !hasCancelledNextEpForCurrent && !isNextEpisodeOverlayVisible) {
+            showNextEpisodeOverlay()
+        }
+    }
+
+    private fun hasNextQueuedEpisode(): Boolean {
+        val nextIndex = currentQueueIndex + 1
+        return currentStreamType == AppConstants.TYPE_SERIES &&
+            nextIndex < episodeQueueIds.size &&
+            nextIndex < episodeQueueTitles.size &&
+            nextIndex < episodeQueueUrls.size
+    }
+
+    private fun showNextEpisodeOverlay() {
+        if (!hasNextQueuedEpisode() || isNextEpisodeOverlayVisible || isFinishing || isDestroyed) return
+        val nextIndex = currentQueueIndex + 1
+        val nextTitle = episodeQueueTitles[nextIndex]
+
+        tvNextEpTitle.text = nextTitle
+        tvNextEpCountdown.text = "قسمت بعدی تا 10 ثانیه دیگر"
+        pbNextEpCountdown.max = 100
+        pbNextEpCountdown.progress = 100
+
+        isNextEpisodeOverlayVisible = true
+        val offsetPx = 24f * resources.displayMetrics.density
+        nextEpisodeOverlay.animate().cancel()
+        nextEpisodeOverlay.alpha = 0f
+        nextEpisodeOverlay.translationY = offsetPx
+        nextEpisodeOverlay.visibility = View.VISIBLE
+        nextEpisodeOverlay.animate()
+            .alpha(1f)
+            .translationY(0f)
+            .setDuration(200L)
+            .setInterpolator(uiInterpolator)
+            .start()
+
+        btnPlayNextNow.post {
+            if (isNextEpisodeOverlayVisible) {
+                btnPlayNextNow.requestFocus()
+            }
+        }
+
+        nextEpisodeJob?.cancel()
+        nextEpisodeJob = lifecycleScope.launch {
+            val totalSteps = 100
+            for (step in totalSteps downTo 1) {
+                val secondsRemaining = ((step + 9) / 10).coerceAtLeast(1)
+                tvNextEpCountdown.text = "قسمت بعدی تا $secondsRemaining ثانیه دیگر"
+                pbNextEpCountdown.progress = step
+                delay(100L)
+            }
+            playNextQueuedEpisode()
+        }
+    }
+
+    private fun hideNextEpisodeOverlay() {
+        nextEpisodeJob?.cancel()
+        nextEpisodeJob = null
+        if (!isNextEpisodeOverlayVisible) return
+        isNextEpisodeOverlayVisible = false
+        val offsetPx = 24f * resources.displayMetrics.density
+        nextEpisodeOverlay.animate().cancel()
+        nextEpisodeOverlay.animate()
+            .alpha(0f)
+            .translationY(offsetPx)
+            .setDuration(180L)
+            .setInterpolator(uiInterpolator)
+            .withEndAction {
+                if (!isNextEpisodeOverlayVisible) {
+                    nextEpisodeOverlay.visibility = View.GONE
+                }
+            }
+            .start()
+    }
+
+    private fun cancelNextEpisodeOverlay() {
+        hasCancelledNextEpForCurrent = true
+        hideNextEpisodeOverlay()
+    }
+
+    private fun playNextQueuedEpisode() {
+        if (!hasNextQueuedEpisode()) {
+            hideNextEpisodeOverlay()
+            return
+        }
+        nextEpisodeJob?.cancel()
+        nextEpisodeJob = null
+
+        if (currentStreamId > 0) {
+            watchProgressManager.markCompleted(currentStreamId)
+        }
+
+        currentQueueIndex++
+        currentStreamId = episodeQueueIds[currentQueueIndex]
+        val nextTitle = episodeQueueTitles[currentQueueIndex]
+        val nextUrl = episodeQueueUrls[currentQueueIndex]
+        val nextExt = episodeQueueExts.getOrNull(currentQueueIndex)?.takeIf { it.isNotBlank() } ?: "mp4"
+
+        hasCancelledNextEpForCurrent = false
+        watchNextSynced = false
+        tvStreamName.text = nextTitle
+        hideNextEpisodeOverlay()
+
+        if (seriesId > 0) {
+            watchProgressManager.recordLastSeen(AppConstants.TYPE_SERIES, seriesId)
+            watchProgressManager.recordLastEpisode(seriesId, currentStreamId, nextTitle, nextExt)
+        }
+        TvChannelSyncScheduler.enqueueWatchNextSync(this)
+
+        val resumePos = watchProgressManager.getResumePosition(currentStreamId)
+        playerManager.playStream(nextUrl, resumePos)
+        showOsd()
     }
 
     private fun saveCurrentProgress(sync: Boolean) {
@@ -541,11 +870,16 @@ class PlayerActivity : AppCompatActivity(), IptvPlayerManager.PlaybackListener {
         val dur = exo.duration
         if (dur > 0L && pos >= 0L) {
             watchProgressManager.saveProgress(currentStreamId, pos, dur, commitSync = sync)
+            if (sync && !watchNextSynced) {
+                watchNextSynced = true
+                TvChannelSyncScheduler.enqueueWatchNextSync(this)
+            }
         }
     }
 
     override fun onResume() {
         super.onResume()
+        watchNextSynced = false
         if (currentStreamType == AppConstants.TYPE_LIVE) {
             if (playerManager.player?.isPlaying != true && currentStreamId > 0) {
                 playerManager.playStream(sessionManager.buildLiveStreamUrl(currentStreamId))
@@ -576,6 +910,8 @@ class PlayerActivity : AppCompatActivity(), IptvPlayerManager.PlaybackListener {
     override fun onDestroy() {
         super.onDestroy()
         saveCurrentProgress(sync = true)
+        epgJob?.cancel()
+        nextEpisodeJob?.cancel()
         osdHandler.removeCallbacks(hideOsdRunnable)
         stopProgressUpdates()
         playerManager.release()
@@ -588,5 +924,11 @@ class PlayerActivity : AppCompatActivity(), IptvPlayerManager.PlaybackListener {
         const val EXTRA_STREAM_TYPE = "extra_stream_type"
         const val EXTRA_CATEGORY_ID = "extra_category_id"
         const val EXTRA_START_FROM_ZERO = "extra_start_from_zero"
+        const val EXTRA_SERIES_ID = "extra_series_id"
+        const val EXTRA_EPISODE_QUEUE_IDS = "extra_episode_queue_ids"
+        const val EXTRA_EPISODE_QUEUE_TITLES = "extra_episode_queue_titles"
+        const val EXTRA_EPISODE_QUEUE_URLS = "extra_episode_queue_urls"
+        const val EXTRA_EPISODE_QUEUE_EXTS = "extra_episode_queue_exts"
+        const val EXTRA_EPISODE_QUEUE_INDEX = "extra_episode_queue_index"
     }
 }

@@ -5,7 +5,8 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#000000"
-    android:keepScreenOn="true">
+    android:keepScreenOn="true"
+    android:layoutDirection="rtl">
 
     <!-- Media3 Player Surface -->
     <androidx.media3.ui.PlayerView
@@ -112,15 +113,18 @@
             android:layout_height="wrap_content"
             android:layout_alignParentBottom="true"
             android:clickable="true"
+            android:clipChildren="false"
+            android:clipToPadding="false"
             android:orientation="vertical">
 
-            <!-- Scrubber / Seek Bar Row (for VOD & Series) -->
+            <!-- Scrubber / Seek Bar Row (LTR so playback timeline flows left-to-right) -->
             <LinearLayout
                 android:id="@+id/layoutScrubber"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="12dp"
                 android:gravity="center_vertical"
+                android:layoutDirection="ltr"
                 android:orientation="horizontal"
                 android:visibility="gone"
                 tools:visibility="visible">
@@ -169,6 +173,8 @@
                 android:id="@+id/bottomControls"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:clipChildren="false"
+                android:clipToPadding="false"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
@@ -257,6 +263,97 @@
         </LinearLayout>
 
     </RelativeLayout>
+
+    <!-- Next Episode Auto-Play Countdown Overlay -->
+    <LinearLayout
+        android:id="@+id/nextEpisodeOverlay"
+        android:layout_width="380dp"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|start"
+        android:layout_marginStart="32dp"
+        android:layout_marginBottom="132dp"
+        android:background="@drawable/bg_pane_panel"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:elevation="12dp"
+        android:layoutDirection="rtl"
+        android:orientation="vertical"
+        android:padding="20dp"
+        android:visibility="gone"
+        tools:visibility="visible">
+
+        <TextView
+            android:id="@+id/tvNextEpCountdown"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textAlignment="viewStart"
+            android:textColor="@color/accent_primary"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            tools:text="قسمت بعدی تا ۱۰ ثانیه دیگر" />
+
+        <TextView
+            android:id="@+id/tvNextEpTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:textAlignment="viewStart"
+            android:textColor="@color/text_primary"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            tools:text="نام سریال - فصل ۱ قسمت ۲" />
+
+        <ProgressBar
+            android:id="@+id/pbNextEpCountdown"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="6dp"
+            android:layout_marginTop="12dp"
+            android:layoutDirection="ltr"
+            android:max="100"
+            android:progress="100"
+            android:progressBackgroundTint="#26FFFFFF"
+            android:progressTint="@color/accent_primary" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:gravity="start|center_vertical"
+            android:orientation="horizontal">
+
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/btnPlayNextNow"
+                android:layout_width="wrap_content"
+                android:layout_height="42dp"
+                android:background="@drawable/bg_tv_button"
+                android:focusable="true"
+                android:paddingHorizontal="20dp"
+                android:text="پخش فوری"
+                android:textColor="@color/bg_dark"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                app:backgroundTint="@null" />
+
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/btnCancelNextEp"
+                android:layout_width="wrap_content"
+                android:layout_height="42dp"
+                android:layout_marginStart="12dp"
+                android:background="@drawable/bg_tv_action_btn"
+                android:focusable="true"
+                android:paddingHorizontal="20dp"
+                android:text="لغو"
+                android:textColor="@color/text_secondary"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                app:backgroundTint="@null" />
+        </LinearLayout>
+    </LinearLayout>
 
     <!-- Side Quick Channel Drawer for D-Pad Zapping -->
     <LinearLayout

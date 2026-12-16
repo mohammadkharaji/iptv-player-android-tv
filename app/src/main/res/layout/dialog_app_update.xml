@@ -1,0 +1,175 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/layoutUpdateRoot"
+    android:layout_width="520dp"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_pane_panel"
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:layoutDirection="rtl"
+    android:orientation="vertical"
+    android:padding="28dp">
+
+    <!-- Header Icon & Title -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="🚀"
+            android:textSize="24sp" />
+
+        <TextView
+            android:id="@+id/tvUpdateTitle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:text="نسخه جدید آماده است"
+            android:textAlignment="viewStart"
+            android:textColor="@color/text_primary"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- Version Comparison & File Size Badges -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/tvUpdateVersions"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_apple_badge"
+            android:textColor="@color/accent_primary"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            tools:text="v1.0.0  ←  v1.1.0" />
+
+        <TextView
+            android:id="@+id/tvUpdateSize"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:background="@drawable/bg_apple_badge"
+            android:textColor="@color/text_secondary"
+            android:textSize="13sp"
+            tools:text="۱۱.۲ مگابایت" />
+    </LinearLayout>
+
+    <!-- Scrollable Release Notes -->
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="136dp"
+        android:layout_marginTop="16dp"
+        android:background="@drawable/bg_pane_panel"
+        android:fadeScrollbars="false"
+        android:padding="12dp">
+
+        <TextView
+            android:id="@+id/tvUpdateReleaseNotes"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:lineSpacingExtra="4dp"
+            android:textAlignment="viewStart"
+            android:textColor="@color/text_secondary"
+            android:textSize="14sp"
+            tools:text="• بهبود سرعت پخش شبکه‌های زنده\n• پشتیبانی از کانال‌های صفحه اصلی Android TV\n• رفع خطاهای کنترل از راه دور" />
+    </ScrollView>
+
+    <!-- Download Progress Section (Hidden until download starts) -->
+    <LinearLayout
+        android:id="@+id/layoutUpdateProgress"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:orientation="vertical"
+        android:visibility="gone"
+        tools:visibility="visible">
+
+        <TextView
+            android:id="@+id/tvUpdateStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textAlignment="viewStart"
+            android:textColor="@color/accent_primary"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            tools:text="در حال دانلود... ۴۵٪" />
+
+        <ProgressBar
+            android:id="@+id/progressBarUpdate"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="8dp"
+            android:layout_marginTop="8dp"
+            android:layoutDirection="ltr"
+            android:max="100"
+            android:progress="0"
+            android:progressBackgroundTint="#26FFFFFF"
+            android:progressTint="@color/accent_primary" />
+    </LinearLayout>
+
+    <!-- Error / Unknown Sources Guidance Banner -->
+    <TextView
+        android:id="@+id/tvUpdateError"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:lineSpacingExtra="3dp"
+        android:textAlignment="viewStart"
+        android:textColor="@color/accent_orange"
+        android:textSize="13sp"
+        android:visibility="gone"
+        tools:text="برای نصب به‌روزرسانی، مجوز نصب از منابع ناشناس را فعال کنید."
+        tools:visibility="visible" />
+
+    <!-- Action Buttons -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="22dp"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:gravity="end|center_vertical"
+        android:orientation="horizontal">
+
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/btnUpdateLater"
+            android:layout_width="wrap_content"
+            android:layout_height="44dp"
+            android:layout_marginEnd="12dp"
+            android:background="@drawable/bg_tv_action_btn"
+            android:focusable="true"
+            android:paddingHorizontal="22dp"
+            android:text="بعداً"
+            android:textColor="@color/text_secondary"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            app:backgroundTint="@null" />
+
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/btnUpdatePrimary"
+            android:layout_width="wrap_content"
+            android:layout_height="44dp"
+            android:background="@drawable/bg_tv_button"
+            android:focusable="true"
+            android:paddingHorizontal="24dp"
+            android:text="دانلود و نصب"
+            android:textColor="@color/bg_dark"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            app:backgroundTint="@null" />
+    </LinearLayout>
+
+</LinearLayout>

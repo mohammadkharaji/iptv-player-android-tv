@@ -12,8 +12,10 @@ android {
         applicationId = "com.player.iptv"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
+
+        buildConfigField("String", "GITHUB_REPO", "\"mohammadkharaji/iptv-player-android-tv\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -67,7 +69,8 @@ dependencies {
     implementation(libs.androidx.appcompat)
     implementation(libs.material)
     implementation(libs.androidx.constraintlayout)
-    implementation(libs.androidx.leanback)
+    implementation(libs.androidx.tvprovider)
+    implementation(libs.androidx.work.runtime.ktx)
 
     // Media3 / ExoPlayer (Advanced HLS/TS/RTSP streaming)
     implementation(libs.androidx.media3.exoplayer)

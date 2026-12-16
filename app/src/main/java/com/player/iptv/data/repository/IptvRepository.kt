@@ -1,7 +1,10 @@
 package com.player.iptv.data.repository
 
+import android.util.Log
+import androidx.room.withTransaction
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
+import com.player.iptv.BuildConfig
 import com.player.iptv.core.constants.AppConstants
 import com.player.iptv.core.session.SessionManager
 import com.player.iptv.data.api.ApiClient
@@ -103,8 +106,10 @@ class IptvRepository(
                         parentId = it.parentId
                     )
                 }
-                categoryDao.clearCategoriesByType(AppConstants.TYPE_LIVE)
-                categoryDao.insertCategories(entities)
+                database.withTransaction {
+                    categoryDao.clearCategoriesByType(AppConstants.TYPE_LIVE)
+                    categoryDao.insertCategories(entities)
+                }
             }
 
             // 2. Sync Live Streams
@@ -125,11 +130,13 @@ class IptvRepository(
                         customSid = it.customSid,
                         containerExtension = "ts",
                         isFavorite = savedFavoriteIds.contains(it.streamId),
-                        streamUrl = sessionManager.buildLiveStreamUrl(it.streamId, "ts")
+                        streamUrl = ""
                     )
                 }
-                streamDao.clearStreamsByType(AppConstants.TYPE_LIVE)
-                streamDao.insertStreams(entities)
+                database.withTransaction {
+                    streamDao.clearStreamsByType(AppConstants.TYPE_LIVE)
+                    streamDao.insertStreams(entities)
+                }
             }
 
             // 3. Sync VOD Categories & Streams
@@ -146,8 +153,10 @@ class IptvRepository(
                         parentId = it.parentId
                     )
                 }
-                categoryDao.clearCategoriesByType(AppConstants.TYPE_MOVIE)
-                categoryDao.insertCategories(entities)
+                database.withTransaction {
+                    categoryDao.clearCategoriesByType(AppConstants.TYPE_MOVIE)
+                    categoryDao.insertCategories(entities)
+                }
             }
 
             val vodStreamsRes = api.getVodStreams(username, password)
@@ -166,11 +175,13 @@ class IptvRepository(
                         rating = it.rating,
                         addedTime = it.added?.toLongOrNull() ?: it.streamId.toLong(),
                         isFavorite = savedFavoriteIds.contains(it.streamId),
-                        streamUrl = sessionManager.buildVodStreamUrl(it.streamId, it.containerExtension ?: "mp4")
+                        streamUrl = ""
                     )
                 }
-                streamDao.clearStreamsByType(AppConstants.TYPE_MOVIE)
-                streamDao.insertStreams(entities)
+                database.withTransaction {
+                    streamDao.clearStreamsByType(AppConstants.TYPE_MOVIE)
+                    streamDao.insertStreams(entities)
+                }
             }
 
             // 4. Sync Series Categories & Series
@@ -187,8 +198,10 @@ class IptvRepository(
                         parentId = it.parentId
                     )
                 }
-                categoryDao.clearCategoriesByType(AppConstants.TYPE_SERIES)
-                categoryDao.insertCategories(entities)
+                database.withTransaction {
+                    categoryDao.clearCategoriesByType(AppConstants.TYPE_SERIES)
+                    categoryDao.insertCategories(entities)
+                }
             }
 
             val seriesRes = api.getSeries(username, password)
@@ -206,11 +219,13 @@ class IptvRepository(
                         rating = it.rating,
                         addedTime = it.lastModified?.toLongOrNull() ?: it.seriesId.toLong(),
                         isFavorite = savedFavoriteIds.contains(it.seriesId),
-                        streamUrl = null // Episodes have individual URLs
+                        streamUrl = ""
                     )
                 }
-                streamDao.clearStreamsByType(AppConstants.TYPE_SERIES)
-                streamDao.insertStreams(entities)
+                database.withTransaction {
+                    streamDao.clearStreamsByType(AppConstants.TYPE_SERIES)
+                    streamDao.insertStreams(entities)
+                }
             }
 
             onProgress(SyncProgress.Progress("تکمیل اطلاعات...", 100))
@@ -244,6 +259,7 @@ class IptvRepository(
                             endFormatted = it.end
                         )
                     }
+                    epgDao.pruneOldEpg(System.currentTimeMillis() / 1000)
                     epgDao.insertEpgList(entities)
                 }
             }
@@ -293,7 +309,7 @@ class IptvRepository(
                 )
             }
         } catch (e: Exception) {
-            e.printStackTrace()
+            if (BuildConfig.DEBUG) Log.e("IptvRepository", "Failed to fetch series details for $seriesId", e)
         }
         return@withContext null
     }
@@ -321,7 +337,7 @@ class IptvRepository(
                 )
             }
         } catch (e: Exception) {
-            e.printStackTrace()
+            if (BuildConfig.DEBUG) Log.e("IptvRepository", "Failed to fetch VOD details for $vodId", e)
         }
         return@withContext null
     }

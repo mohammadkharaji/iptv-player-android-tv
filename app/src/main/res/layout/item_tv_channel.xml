@@ -59,7 +59,7 @@
             android:maxLines="1"
             android:textAlignment="viewStart"
             android:textColor="@color/accent_gold"
-            android:textSize="11sp"
+            android:textSize="12sp"
             android:visibility="gone"
             tools:text="در حال پخش پیش‌نمایش"
             tools:visibility="visible" />
@@ -83,7 +83,8 @@
         android:background="@drawable/bg_tv_action_btn"
         android:clickable="true"
         android:contentDescription="علاقه‌مندی"
-        android:focusable="true"
+        android:focusable="false"
+        android:focusableInTouchMode="false"
         android:padding="7dp"
         android:src="@drawable/ic_favorite_border" />
 

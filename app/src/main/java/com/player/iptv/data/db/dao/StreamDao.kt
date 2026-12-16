@@ -152,6 +152,12 @@ interface StreamDao {
     @Query("SELECT count(*) FROM streams WHERE streamType = :type")
     suspend fun getStreamCountByType(type: String): Int
 
+    @Query("SELECT COUNT(*) FROM streams WHERE streamType = :type")
+    fun observeStreamCountByType(type: String): Flow<Int>
+
+    @Query("SELECT * FROM streams WHERE streamType = :type AND streamIcon IS NOT NULL AND streamIcon != '' ORDER BY addedTime DESC, streamId DESC LIMIT :limit")
+    suspend fun getRecentStreamsWithPoster(type: String, limit: Int): List<StreamEntity>
+
     @Query("SELECT categoryId, count(*) as count FROM streams WHERE streamType = :type GROUP BY categoryId")
     suspend fun getCategoryCounts(type: String): List<CategoryCountResult>
 }

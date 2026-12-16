@@ -423,6 +423,11 @@ class VodDetailActivity : AppCompatActivity() {
     private fun launchSeriesCta(startFromZero: Boolean) {
         val lastEp = watchProgressManager.getLastEpisode(streamId)
         if (lastEp != null) {
+            val matchedEp = findEpisodeById(lastEp.episodeId)
+            if (matchedEp != null) {
+                playEpisode(matchedEp, startFromZero)
+                return
+            }
             watchProgressManager.recordLastSeen(AppConstants.TYPE_SERIES, streamId)
             val url = sessionManager.buildSeriesStreamUrl(lastEp.episodeId, lastEp.containerExt)
             val intent = Intent(this, PlayerActivity::class.java).apply {
@@ -431,6 +436,7 @@ class VodDetailActivity : AppCompatActivity() {
                 putExtra(PlayerActivity.EXTRA_STREAM_URL, url)
                 putExtra(PlayerActivity.EXTRA_STREAM_TYPE, AppConstants.TYPE_SERIES)
                 putExtra(PlayerActivity.EXTRA_START_FROM_ZERO, startFromZero)
+                putExtra(PlayerActivity.EXTRA_SERIES_ID, streamId)
             }
             startActivity(intent)
         } else {
@@ -452,6 +458,25 @@ class VodDetailActivity : AppCompatActivity() {
         }
     }
 
+    private fun getAllEpisodesOrdered(): List<EpisodeModel> {
+        val episodesMap = seriesDetails?.episodes ?: return emptyList()
+        return episodesMap.keys
+            .sortedBy { it.toIntOrNull() ?: Int.MAX_VALUE }
+            .flatMap { key -> episodesMap[key].orEmpty() }
+    }
+
+    private fun findEpisodeById(episodeId: Int): EpisodeModel? {
+        return getAllEpisodesOrdered().firstOrNull { it.id.toIntOrNull() == episodeId }
+    }
+
+    private fun buildRemainingEpisodeQueue(clickedEpisode: EpisodeModel, clickedEpId: Int): List<EpisodeModel> {
+        val allOrdered = getAllEpisodesOrdered()
+        val startIndex = allOrdered.indexOfFirst { it.id.toIntOrNull() == clickedEpId }
+        if (startIndex < 0) return listOf(clickedEpisode)
+        val endIndex = minOf(allOrdered.size, startIndex + MAX_EPISODE_QUEUE_SIZE)
+        return allOrdered.subList(startIndex, endIndex)
+    }
+
     private fun playEpisode(episode: EpisodeModel, startFromZero: Boolean = false) {
         val epId = episode.id.toIntOrNull() ?: return
         val ext = episode.containerExtension.takeIf { it.isNotBlank() } ?: "mp4"
@@ -460,6 +485,26 @@ class VodDetailActivity : AppCompatActivity() {
         watchProgressManager.recordLastSeen(AppConstants.TYPE_SERIES, streamId)
         watchProgressManager.recordLastEpisode(streamId, epId, fullTitle, ext)
 
+        val remainingQueue = buildRemainingEpisodeQueue(episode, epId)
+        val validQueue = remainingQueue.mapNotNull { ep ->
+            val qId = ep.id.toIntOrNull() ?: return@mapNotNull null
+            val qExt = ep.containerExtension.takeIf { it.isNotBlank() } ?: "mp4"
+            val qTitle = "${streamName} - فصل ${ep.season} قسمت ${ep.episodeNum}"
+            val qUrl = sessionManager.buildSeriesStreamUrl(qId, qExt)
+            Quad(qId, qTitle, qUrl, qExt)
+        }
+
+        val queueIds = IntArray(validQueue.size) { validQueue[it].id }
+        val queueTitles = ArrayList<String>(validQueue.size).apply {
+            validQueue.forEach { add(it.title) }
+        }
+        val queueUrls = ArrayList<String>(validQueue.size).apply {
+            validQueue.forEach { add(it.url) }
+        }
+        val queueExts = ArrayList<String>(validQueue.size).apply {
+            validQueue.forEach { add(it.ext) }
+        }
+
         val episodeStreamUrl = sessionManager.buildSeriesStreamUrl(epId, ext)
         val intent = Intent(this, PlayerActivity::class.java).apply {
             putExtra(PlayerActivity.EXTRA_STREAM_ID, epId)
@@ -467,9 +512,17 @@ class VodDetailActivity : AppCompatActivity() {
             putExtra(PlayerActivity.EXTRA_STREAM_URL, episodeStreamUrl)
             putExtra(PlayerActivity.EXTRA_STREAM_TYPE, AppConstants.TYPE_SERIES)
             putExtra(PlayerActivity.EXTRA_START_FROM_ZERO, startFromZero)
+            putExtra(PlayerActivity.EXTRA_SERIES_ID, streamId)
+            putExtra(PlayerActivity.EXTRA_EPISODE_QUEUE_IDS, queueIds)
+            putStringArrayListExtra(PlayerActivity.EXTRA_EPISODE_QUEUE_TITLES, queueTitles)
+            putStringArrayListExtra(PlayerActivity.EXTRA_EPISODE_QUEUE_URLS, queueUrls)
+            putStringArrayListExtra(PlayerActivity.EXTRA_EPISODE_QUEUE_EXTS, queueExts)
+            putExtra(PlayerActivity.EXTRA_EPISODE_QUEUE_INDEX, 0)
         }
         startActivity(intent)
     }
+
+    private data class Quad(val id: Int, val title: String, val url: String, val ext: String)
 
     companion object {
         const val EXTRA_STREAM_ID = "extra_stream_id"
@@ -477,5 +530,6 @@ class VodDetailActivity : AppCompatActivity() {
         const val EXTRA_STREAM_ICON = "extra_stream_icon"
         const val EXTRA_STREAM_TYPE = "extra_stream_type"
         const val EXTRA_CONTAINER = "extra_container"
+        private const val MAX_EPISODE_QUEUE_SIZE = 50
     }
 }

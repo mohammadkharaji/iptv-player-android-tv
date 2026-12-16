@@ -1,36 +1,71 @@
 package com.player.iptv.ui.tv
 
-import android.animation.AnimatorSet
-import android.animation.ObjectAnimator
 import android.view.View
 import android.view.animation.DecelerateInterpolator
 
 object TvFocusHelper {
 
+    private const val FOCUS_DURATION_MS = 160L
+    private val focusInterpolator = DecelerateInterpolator()
+
     /**
-     * Attaches a smooth TV focus zoom & elevation animation to any View.
+     * Attaches a smooth zero-allocation TV focus zoom & elevation animation to any View.
      */
-    fun attachFocusAnimation(view: View, scale: Float = 1.04f) {
+    fun attachFocusAnimation(view: View, scale: Float = 1.04f, translationZ: Float = 8f) {
         view.setOnFocusChangeListener { v, hasFocus ->
-            animateFocus(v, hasFocus, scale)
+            animateFocus(v, hasFocus, scale, translationZ)
         }
     }
 
-    fun animateFocus(v: View, hasFocus: Boolean, scale: Float = 1.04f) {
-        val scaleX = if (hasFocus) scale else 1.0f
-        val scaleY = if (hasFocus) scale else 1.0f
-        val elevation = if (hasFocus) 16f else 0f
+    /**
+     * Preset for large TV cards (posters, feature tiles).
+     */
+    fun attachCardFocus(view: View) {
+        attachFocusAnimation(view, scale = 1.05f, translationZ = 16f)
+    }
 
-        v.elevation = elevation
+    /**
+     * Preset for TV buttons, OSD controls, and filter chips.
+     */
+    fun attachButtonFocus(view: View) {
+        attachFocusAnimation(view, scale = 1.04f, translationZ = 8f)
+    }
 
-        val animX = ObjectAnimator.ofFloat(v, View.SCALE_X, scaleX)
-        val animY = ObjectAnimator.ofFloat(v, View.SCALE_Y, scaleY)
+    /**
+     * Preset for TV list rows (channels, categories, episodes).
+     */
+    fun attachRowFocus(view: View) {
+        attachFocusAnimation(view, scale = 1.015f, translationZ = 4f)
+    }
 
-        AnimatorSet().apply {
-            playTogether(animX, animY)
-            duration = 180
-            interpolator = DecelerateInterpolator()
-            start()
-        }
+    fun animateCardFocus(v: View, hasFocus: Boolean) {
+        animateFocus(v, hasFocus, scale = 1.05f, translationZ = 16f)
+    }
+
+    fun animateButtonFocus(v: View, hasFocus: Boolean) {
+        animateFocus(v, hasFocus, scale = 1.04f, translationZ = 8f)
+    }
+
+    fun animateRowFocus(v: View, hasFocus: Boolean) {
+        animateFocus(v, hasFocus, scale = 1.015f, translationZ = 4f)
+    }
+
+    fun animateFocus(
+        v: View,
+        hasFocus: Boolean,
+        scale: Float = 1.04f,
+        translationZ: Float = 8f
+    ) {
+        val targetScale = if (hasFocus) scale else 1.0f
+        val targetZ = if (hasFocus) translationZ else 0f
+
+        v.animate().cancel()
+        v.animate()
+            .scaleX(targetScale)
+            .scaleY(targetScale)
+            .translationZ(targetZ)
+            .setDuration(FOCUS_DURATION_MS)
+            .setInterpolator(focusInterpolator)
+            .start()
     }
 }

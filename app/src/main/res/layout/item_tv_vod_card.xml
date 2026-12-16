@@ -40,10 +40,10 @@
             android:layout_gravity="top|end"
             android:layout_margin="8dp"
             android:background="@drawable/bg_pill_badge"
-            android:paddingHorizontal="6dp"
+            android:paddingHorizontal="7dp"
             android:paddingVertical="3dp"
             android:textColor="@color/accent_gold"
-            android:textSize="11sp"
+            android:textSize="13sp"
             android:textStyle="bold"
             tools:text="★ 8.4" />
 
@@ -84,7 +84,7 @@
     <TextView
         android:id="@+id/tvVodTitle"
         android:layout_width="match_parent"
-        android:layout_height="48dp"
+        android:layout_height="52dp"
         android:paddingHorizontal="10dp"
         android:paddingVertical="6dp"
         android:ellipsize="end"
@@ -92,7 +92,7 @@
         android:maxLines="2"
         android:lineSpacingExtra="2dp"
         android:textColor="@color/text_primary"
-        android:textSize="13sp"
+        android:textSize="14sp"
         android:textStyle="bold"
         tools:text="Angel and the Badman (2026)" />
 

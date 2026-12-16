@@ -24,7 +24,9 @@ import com.player.iptv.data.db.entity.StreamEntity
 import com.player.iptv.data.repository.IptvRepository
 import com.player.iptv.player.IptvPlayerManager
 import com.player.iptv.ui.player.PlayerActivity
+import com.player.iptv.ui.tv.TvFocusHelper
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
@@ -107,6 +109,9 @@ class LiveChannelsActivity : AppCompatActivity(), IptvPlayerManager.PlaybackList
         miniLoadingSpinner = findViewById(R.id.miniLoadingSpinner)
         tvMiniPlayerChannelTitle = findViewById(R.id.tvMiniPlayerChannelTitle)
         skeletonLiveChannels = findViewById(R.id.skeletonLiveChannels)
+
+        TvFocusHelper.attachButtonFocus(btnWatchFullscreen)
+        TvFocusHelper.attachButtonFocus(btnChannelFavorite)
 
         btnWatchFullscreen.setOnClickListener {
             selectedChannel?.let { openPlayer(it) }
@@ -294,6 +299,8 @@ class LiveChannelsActivity : AppCompatActivity(), IptvPlayerManager.PlaybackList
 
         epgJob?.cancel()
         epgJob = lifecycleScope.launch {
+            // Debounce EPG network fetch during rapid D-pad scrolling
+            delay(350L)
             channel.epgChannelId?.let { epgId ->
                 iptvRepository.fetchChannelEpg(channel.streamId, epgId)
                 val currentEpg = iptvRepository.getCurrentEpg(epgId)
@@ -358,6 +365,9 @@ class LiveChannelsActivity : AppCompatActivity(), IptvPlayerManager.PlaybackList
 
     override fun onDestroy() {
         super.onDestroy()
+        skeletonAnimator?.cancel()
+        skeletonAnimator = null
+        epgJob?.cancel()
         miniPlayerManager.release()
     }
 

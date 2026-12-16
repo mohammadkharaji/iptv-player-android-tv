@@ -22,6 +22,7 @@ import com.player.iptv.data.repository.IptvRepository
 import com.player.iptv.ui.live.CategoryAdapter
 import com.player.iptv.ui.tv.TvFocusHelper
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
@@ -61,6 +62,7 @@ class VodListActivity : AppCompatActivity() {
     private var currentSortOrder: SortOrder = SortOrder.RECENT
     private var currentSearchQuery: String = ""
     private var loadItemsJob: Job? = null
+    private var searchDebounceJob: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -135,8 +137,8 @@ class VodListActivity : AppCompatActivity() {
                     com.player.iptv.ui.tv.TvDialogHelper.showConfirmDialog(
                         context = this,
                         icon = "🗑",
-                        title = "حذف از Last Seen",
-                        message = "آیا «${item.name}» از لیست آخرین دیده‌شده‌ها حذف شود؟",
+                        title = "حذف از آخرین بازدیدها",
+                        message = "آیا «${item.name}» از لیست آخرین بازدیدها حذف شود؟",
                         confirmText = "حذف",
                         confirmTextColor = getColor(R.color.accent_live)
                     ) {
@@ -159,16 +161,23 @@ class VodListActivity : AppCompatActivity() {
     }
 
     private fun setupSearchAndSort() {
-        // Search text watcher
+        // Search text watcher with 300ms debounce to avoid querying SQLite on every keystroke
         etVodSearch.doAfterTextChanged { text ->
-            currentSearchQuery = text?.toString()?.trim() ?: ""
-            btnVodSearchClear.visibility = if (currentSearchQuery.isNotEmpty()) View.VISIBLE else View.GONE
-            loadVodItems()
+            val newQuery = text?.toString()?.trim() ?: ""
+            btnVodSearchClear.visibility = if (newQuery.isNotEmpty()) View.VISIBLE else View.GONE
+            if (newQuery == currentSearchQuery) return@doAfterTextChanged
+            currentSearchQuery = newQuery
+            searchDebounceJob?.cancel()
+            searchDebounceJob = lifecycleScope.launch {
+                delay(300L)
+                loadVodItems()
+            }
         }
 
         btnVodSearchClear.setOnClickListener {
-            etVodSearch.text.clear()
+            searchDebounceJob?.cancel()
             currentSearchQuery = ""
+            etVodSearch.text.clear()
             btnVodSearchClear.visibility = View.GONE
             loadVodItems()
         }
@@ -223,7 +232,7 @@ class VodListActivity : AppCompatActivity() {
                 val allTitle = if (isMovie) "همه فیلم‌ها" else "همه سریال‌ها"
                 fullList.add(CategoryEntity("all_vod", allTitle, contentType))
                 // 3. Last Seen (right before Favorites)
-                fullList.add(CategoryEntity("last_seen_vod", "Last Seen", contentType))
+                fullList.add(CategoryEntity("last_seen_vod", "آخرین بازدیدها", contentType))
                 // 4. Favorites
                 fullList.add(CategoryEntity("fav_vod", "علاقه‌مندی‌ها", contentType))
                 // 5. Synced Categories sorted by user rules:
@@ -269,7 +278,7 @@ class VodListActivity : AppCompatActivity() {
 
     private fun removeItemFromLastSeen(item: com.player.iptv.data.db.entity.StreamEntity) {
         com.player.iptv.core.session.WatchProgressManager(this).removeFromLastSeen(contentType, item.streamId)
-        android.widget.Toast.makeText(this, "«${item.name}» از Last Seen حذف شد", android.widget.Toast.LENGTH_SHORT).show()
+        android.widget.Toast.makeText(this, "«${item.name}» از آخرین بازدیدها حذف شد", android.widget.Toast.LENGTH_SHORT).show()
         loadVodItems()
     }
 
@@ -290,6 +299,13 @@ class VodListActivity : AppCompatActivity() {
         if (currentCategoryId == "last_seen_vod") {
             loadVodItems()
         }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        searchDebounceJob?.cancel()
+        skeletonAnimator?.cancel()
+        skeletonAnimator = null
     }
 
     private fun loadVodItems() {
@@ -318,7 +334,7 @@ class VodListActivity : AppCompatActivity() {
                 } else {
                     tvVodItemCount.visibility = View.GONE
                     layoutVodEmpty.visibility = View.VISIBLE
-                    tvVodEmptyMessage.text = "لیست Last Seen خالی است"
+                    tvVodEmptyMessage.text = "لیست آخرین بازدیدها خالی است"
                 }
                 return@launch
             }

@@ -8,7 +8,9 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="com.android.providers.tv.permission.WRITE_EPG_DATA" />
+    <uses-permission android:name="com.android.providers.tv.permission.READ_EPG_DATA" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Android TV requirements -->
     <uses-feature
@@ -23,7 +25,7 @@
 
     <application
         android:name=".IptvApplication"
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:banner="@drawable/tv_banner"
         android:icon="@drawable/ic_launcher"
         android:label="@string/app_name"
@@ -90,6 +92,59 @@
             android:name=".ui.settings.SettingsActivity"
             android:exported="false"
             android:screenOrientation="sensorLandscape" />
+
+        <!-- Deep-Link Router for Android TV Home Screen Channels & Watch Next -->
+        <activity
+            android:name=".ui.deeplink.DeepLinkActivity"
+            android:exported="true"
+            android:noHistory="true"
+            android:theme="@style/Theme.IptvPlayer.Splash">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:host="vod"
+                    android:scheme="emiptv" />
+                <data
+                    android:host="play"
+                    android:scheme="emiptv" />
+                <data
+                    android:host="home"
+                    android:scheme="emiptv" />
+            </intent-filter>
+        </activity>
+
+        <!-- Android TV Home Screen Channel Sync Receiver -->
+        <receiver
+            android:name=".tv.TvChannelBroadcastReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.media.tv.action.INITIALIZE_PROGRAMS" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Read-only ContentProvider for HTTP poster caching on Android TV Launcher -->
+        <provider
+            android:name=".tv.PosterProxyProvider"
+            android:authorities="${applicationId}.tvposters"
+            android:exported="true"
+            android:grantUriPermissions="true" />
+
+        <!-- FileProvider for in-app APK self-update installer -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
     </application>
 

@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="142dp"
+    android:layout_height="wrap_content"
+    android:layout_marginVertical="8dp"
+    android:layout_marginEnd="14dp"
+    android:background="@drawable/bg_tv_card"
+    android:clickable="true"
+    android:clipToOutline="true"
+    android:focusable="true"
+    android:foreground="@drawable/fg_apple_card"
+    android:layoutDirection="rtl"
+    android:orientation="vertical">
+
+    <!-- 2:3 Vertical Poster Frame (142dp x 212dp) -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="212dp"
+        android:background="#161B26"
+        android:clipToOutline="true">
+
+        <ImageView
+            android:id="@+id/ivHomePoster"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="پوستر"
+            android:scaleType="centerCrop"
+            android:src="@drawable/bg_tv_card" />
+
+        <!-- Subtle bottom scrim for readability -->
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_gravity="bottom"
+            android:background="@drawable/bg_apple_card_scrim" />
+
+        <!-- Rating Badge Pill (top-end) -->
+        <TextView
+            android:id="@+id/tvHomePosterRating"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|end"
+            android:layout_margin="7dp"
+            android:background="@drawable/bg_pill_badge"
+            android:paddingHorizontal="6dp"
+            android:paddingVertical="2dp"
+            android:textColor="@color/accent_gold"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:visibility="gone"
+            tools:text="★ 8.4"
+            tools:visibility="visible" />
+
+        <!-- Optional Watch Progress Bar (for Continue Watching) -->
+        <ProgressBar
+            android:id="@+id/pbHomePosterProgress"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="4dp"
+            android:layout_gravity="bottom"
+            android:layoutDirection="ltr"
+            android:max="100"
+            android:progress="0"
+            android:progressBackgroundTint="#40FFFFFF"
+            android:progressTint="@color/accent_primary"
+            android:visibility="gone"
+            tools:progress="62"
+            tools:visibility="visible" />
+    </FrameLayout>
+
+    <!-- 2-line Title -->
+    <TextView
+        android:id="@+id/tvHomePosterTitle"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:ellipsize="end"
+        android:gravity="center_vertical|start"
+        android:lineSpacingExtra="1dp"
+        android:maxLines="2"
+        android:paddingHorizontal="8dp"
+        android:paddingTop="5dp"
+        android:paddingBottom="4dp"
+        android:textAlignment="viewStart"
+        android:textColor="@color/text_primary"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        tools:text="اینترستلار (۲۰۱۴)" />
+
+    <!-- Optional Subtitle (e.g. episode or progress label) -->
+    <TextView
+        android:id="@+id/tvHomePosterSubtitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:paddingHorizontal="8dp"
+        android:paddingBottom="6dp"
+        android:textAlignment="viewStart"
+        android:textColor="@color/accent_primary"
+        android:textSize="12sp"
+        android:visibility="gone"
+        tools:text="فصل ۱ قسمت ۳"
+        tools:visibility="visible" />
+
+</LinearLayout>

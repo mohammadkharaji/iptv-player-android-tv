@@ -5,6 +5,7 @@
     android:layout_width="460dp"
     android:layout_height="wrap_content"
     android:background="@drawable/bg_pane_panel"
+    android:layoutDirection="rtl"
     android:orientation="vertical"
     android:padding="28dp">
 

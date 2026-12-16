@@ -2,20 +2,31 @@ package com.player.iptv.ui.player
 
 import android.app.Dialog
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
-import android.view.LayoutInflater
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.view.Window
-import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
+import android.widget.ScrollView
 import android.widget.TextView
+import androidx.appcompat.widget.AppCompatButton
+import androidx.core.content.ContextCompat
+import androidx.core.content.res.ResourcesCompat
 import com.player.iptv.R
 import com.player.iptv.player.MediaTrackInfo
+import com.player.iptv.ui.tv.TvFocusHelper
 
 object TrackSelectionDialog {
+
+    private fun Int.dp(context: Context): Int =
+        (this * context.resources.displayMetrics.density).toInt()
 
     fun show(
         context: Context,
@@ -28,68 +39,163 @@ object TrackSelectionDialog {
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
         dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
 
+        val vazirmatn: Typeface? = ResourcesCompat.getFont(context, R.font.font_vazirmatn)
+        val primaryText = ContextCompat.getColor(context, R.color.text_primary)
+        val secondaryText = ContextCompat.getColor(context, R.color.text_secondary)
+        val accentColor = ContextCompat.getColor(context, R.color.accent_primary)
+        val darkText = ContextCompat.getColor(context, R.color.bg_dark)
+
+        val surfaceBackground = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 18.dp(context).toFloat()
+            setColor(Color.parseColor("#EB121620"))
+            setStroke(1.dp(context), Color.parseColor("#2BFFFFFF"))
+        }
+
         val layout = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundResource(R.drawable.bg_tv_card)
-            setPadding(40, 32, 40, 32)
-            layoutParams = ViewGroup.LayoutParams(700, ViewGroup.LayoutParams.WRAP_CONTENT)
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            background = surfaceBackground
+            clipChildren = false
+            clipToPadding = false
+            setPadding(24.dp(context), 22.dp(context), 24.dp(context), 22.dp(context))
+            layoutParams = ViewGroup.LayoutParams(420.dp(context), ViewGroup.LayoutParams.WRAP_CONTENT)
         }
 
         val tvTitle = TextView(context).apply {
             text = title
-            setTextColor(Color.WHITE)
+            setTextColor(primaryText)
             textSize = 20f
-            setPadding(0, 0, 0, 24)
+            typeface = vazirmatn
+            setTypeface(vazirmatn, Typeface.BOLD)
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+            setPadding(0, 0, 0, 14.dp(context))
         }
         layout.addView(tvTitle)
 
+        val radioTint = ColorStateList(
+            arrayOf(
+                intArrayOf(android.R.attr.state_checked),
+                intArrayOf(-android.R.attr.state_checked)
+            ),
+            intArrayOf(accentColor, secondaryText)
+        )
+
         val radioGroup = RadioGroup(context).apply {
             orientation = RadioGroup.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            clipChildren = false
+            clipToPadding = false
+        }
+
+        var firstFocusableItem: View? = null
+
+        fun createTrackRadio(label: String, itemId: Int, checked: Boolean, textColor: Int): RadioButton {
+            return RadioButton(context).apply {
+                text = label
+                id = itemId
+                isChecked = checked
+                isFocusable = true
+                isClickable = true
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+                gravity = Gravity.CENTER_VERTICAL or Gravity.START
+                textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+                textSize = 15f
+                typeface = vazirmatn
+                setTextColor(textColor)
+                buttonTintList = radioTint
+                setBackgroundResource(R.drawable.bg_tv_action_btn)
+                setPadding(14.dp(context), 10.dp(context), 14.dp(context), 10.dp(context))
+                layoutParams = RadioGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    bottomMargin = 6.dp(context)
+                }
+                TvFocusHelper.attachRowFocus(this)
+            }
         }
 
         if (allowDisable) {
-            val noneRadio = RadioButton(context).apply {
-                text = "غیرفعال (خاموش)"
-                setTextColor(Color.LTGRAY)
-                textSize = 16f
-                id = -1
-                isChecked = tracks.none { it.isSelected }
-                isFocusable = true
-            }
+            val noneRadio = createTrackRadio(
+                label = "غیرفعال (خاموش)",
+                itemId = View.generateViewId(),
+                checked = tracks.none { it.isSelected },
+                textColor = secondaryText
+            ).apply { tag = -1 }
             radioGroup.addView(noneRadio)
+            if (noneRadio.isChecked || firstFocusableItem == null) {
+                firstFocusableItem = noneRadio
+            }
         }
 
         tracks.forEachIndexed { index, track ->
-            val rb = RadioButton(context).apply {
-                text = "${track.name} [${track.language}]"
-                setTextColor(Color.WHITE)
-                textSize = 16f
-                id = index
-                isChecked = track.isSelected
-                isFocusable = true
+            val langSuffix = if (track.language.isNotBlank() && track.language != "und") {
+                " (${track.language})"
+            } else {
+                ""
             }
+            val rb = createTrackRadio(
+                label = "${track.name}$langSuffix",
+                itemId = View.generateViewId(),
+                checked = track.isSelected,
+                textColor = primaryText
+            ).apply { tag = index }
             radioGroup.addView(rb)
+            if (track.isSelected || firstFocusableItem == null) {
+                firstFocusableItem = rb
+            }
         }
 
-        layout.addView(radioGroup)
+        if (tracks.isEmpty() && !allowDisable) {
+            val tvEmpty = TextView(context).apply {
+                text = "گزینه‌ای برای این رسانه در دسترس نیست"
+                setTextColor(secondaryText)
+                textSize = 14f
+                typeface = vazirmatn
+                textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+                setPadding(0, 8.dp(context), 0, 12.dp(context))
+            }
+            layout.addView(tvEmpty)
+        } else {
+            val scrollView = ScrollView(context).apply {
+                isVerticalScrollBarEnabled = true
+                clipChildren = false
+                clipToPadding = false
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    // Cap height for streams with many tracks
+                }
+            }
+            scrollView.addView(radioGroup)
+            layout.addView(scrollView)
+        }
 
-        val btnConfirm = Button(context).apply {
+        val btnConfirm = AppCompatButton(context).apply {
             text = "تأیید"
+            typeface = vazirmatn
+            setTypeface(vazirmatn, Typeface.BOLD)
+            textSize = 15f
             setBackgroundResource(R.drawable.bg_tv_button)
-            setTextColor(Color.parseColor("#0F1016"))
+            setTextColor(darkText)
             isFocusable = true
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                110
+                46.dp(context)
             ).apply {
-                topMargin = 28
+                topMargin = 16.dp(context)
             }
+            TvFocusHelper.attachButtonFocus(this)
             setOnClickListener {
                 val checkedId = radioGroup.checkedRadioButtonId
-                if (checkedId == -1) {
+                val checkedView = if (checkedId != -1) radioGroup.findViewById<View>(checkedId) else null
+                val selectedIndex = checkedView?.tag as? Int
+                if (selectedIndex == -1) {
                     onTrackSelected(null)
-                } else if (checkedId in tracks.indices) {
-                    onTrackSelected(tracks[checkedId])
+                } else if (selectedIndex != null && selectedIndex in tracks.indices) {
+                    onTrackSelected(tracks[selectedIndex])
                 }
                 dialog.dismiss()
             }
@@ -97,8 +203,9 @@ object TrackSelectionDialog {
         layout.addView(btnConfirm)
 
         dialog.setContentView(layout)
+        dialog.window?.setLayout(420.dp(context), ViewGroup.LayoutParams.WRAP_CONTENT)
         dialog.show()
 
-        btnConfirm.requestFocus()
+        (firstFocusableItem ?: btnConfirm).requestFocus()
     }
 }
