@@ -24,8 +24,8 @@
             <shape android:shape="rectangle">
                 <corners android:radius="3dp" />
                 <gradient
-                    android:startColor="#00B0FF"
-                    android:endColor="#00E5FF"
+                    android:startColor="@color/accent_primary_dark"
+                    android:endColor="@color/accent_primary"
                     android:angle="0" />
                 <size android:height="6dp" />
             </shape>

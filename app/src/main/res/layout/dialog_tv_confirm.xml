@@ -5,6 +5,8 @@
     android:layout_width="460dp"
     android:layout_height="wrap_content"
     android:background="@drawable/bg_pane_panel"
+    android:clipChildren="false"
+    android:clipToPadding="false"
     android:layoutDirection="rtl"
     android:orientation="vertical"
     android:padding="28dp">
@@ -20,8 +22,8 @@
             android:id="@+id/tvDialogIcon"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="🚪"
-            android:textSize="24sp" />
+            android:textSize="24sp"
+            tools:text="🚪" />
 
         <TextView
             android:id="@+id/tvDialogTitle"
@@ -50,6 +52,8 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="28dp"
+        android:clipChildren="false"
+        android:clipToPadding="false"
         android:gravity="end|center_vertical"
         android:orientation="horizontal">
 
@@ -62,7 +66,7 @@
             android:background="@drawable/bg_tv_action_btn"
             android:focusable="true"
             android:paddingHorizontal="24dp"
-            android:text="انصراف"
+            android:text="@string/action_cancel"
             android:textColor="@color/text_primary"
             android:textSize="14sp"
             android:textStyle="bold" />
@@ -75,7 +79,7 @@
             android:background="@drawable/bg_tv_action_btn"
             android:focusable="true"
             android:paddingHorizontal="24dp"
-            android:text="تأیید و خروج"
+            android:text="@string/dialog_confirm_default"
             android:textColor="@color/accent_live"
             android:textSize="14sp"
             android:textStyle="bold" />

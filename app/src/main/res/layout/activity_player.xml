@@ -5,6 +5,8 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#000000"
+    android:clipChildren="false"
+    android:clipToPadding="false"
     android:keepScreenOn="true"
     android:layoutDirection="rtl">
 
@@ -13,6 +15,9 @@
         android:id="@+id/playerView"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:descendantFocusability="blocksDescendants"
+        android:focusable="false"
+        android:focusableInTouchMode="false"
         app:use_controller="false"
         app:surface_type="surface_view"
         app:resize_mode="fit" />
@@ -45,6 +50,8 @@
         android:layout_height="match_parent"
         android:background="@drawable/bg_osd_overlay"
         android:clickable="true"
+        android:clipChildren="false"
+        android:clipToPadding="false"
         android:focusable="false"
         android:padding="32dp">
 
@@ -89,10 +96,10 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:background="@drawable/bg_pill_badge"
-                android:text="FHD 1080p"
                 android:textColor="@color/accent_primary"
                 android:textSize="14sp"
-                android:textStyle="bold" />
+                android:textStyle="bold"
+                tools:text="FHD 1080p" />
 
             <!-- Aspect Ratio Badge -->
             <TextView
@@ -101,7 +108,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="12dp"
                 android:background="@drawable/bg_pill_badge"
-                android:text="Fit (16:9)"
+                android:text="@string/player_aspect_default"
                 android:textColor="@color/text_primary"
                 android:textSize="14sp" />
         </LinearLayout>
@@ -136,8 +143,8 @@
                     android:layout_height="wrap_content"
                     android:minWidth="60dp"
                     android:gravity="center"
-                    android:text="00:00"
-                    android:textColor="#00E5FF"
+                    android:text="@string/player_time_zero"
+                    android:textColor="@color/accent_primary"
                     android:textSize="13sp"
                     android:textStyle="bold" />
 
@@ -162,7 +169,7 @@
                     android:layout_height="wrap_content"
                     android:minWidth="60dp"
                     android:gravity="center"
-                    android:text="00:00"
+                    android:text="@string/player_time_zero"
                     android:textColor="#B0B5C1"
                     android:textSize="13sp"
                     android:textStyle="bold" />
@@ -176,6 +183,7 @@
                 android:clipChildren="false"
                 android:clipToPadding="false"
                 android:gravity="center_vertical"
+                android:layoutDirection="ltr"
                 android:orientation="horizontal">
 
                 <!-- Play/Pause (for VOD) -->
@@ -184,7 +192,8 @@
                     android:layout_width="52dp"
                     android:layout_height="52dp"
                     android:background="@drawable/bg_tv_card"
-                    android:contentDescription="پخش یا توقف"
+                    android:clickable="true"
+                    android:contentDescription="@string/cd_play_pause"
                     android:focusable="true"
                     android:src="@drawable/ic_pause" />
 
@@ -195,7 +204,7 @@
                     android:layout_height="52dp"
                     android:layout_marginStart="14dp"
                     android:background="@drawable/bg_tv_card"
-                    android:contentDescription="۱۰ ثانیه به عقب"
+                    android:contentDescription="@string/cd_rewind_10"
                     android:focusable="true"
                     android:src="@drawable/ic_rewind_10"
                     android:visibility="gone"
@@ -208,7 +217,7 @@
                     android:layout_height="52dp"
                     android:layout_marginStart="14dp"
                     android:background="@drawable/bg_tv_card"
-                    android:contentDescription="۱۰ ثانیه به جلو"
+                    android:contentDescription="@string/cd_forward_10"
                     android:focusable="true"
                     android:src="@drawable/ic_forward_10"
                     android:visibility="gone"
@@ -221,7 +230,7 @@
                     android:layout_height="52dp"
                     android:layout_marginStart="14dp"
                     android:background="@drawable/bg_tv_card"
-                    android:contentDescription="تغییر نسبت تصویر"
+                    android:contentDescription="@string/cd_aspect_ratio"
                     android:focusable="true"
                     android:src="@drawable/ic_aspect_ratio" />
 
@@ -232,7 +241,7 @@
                     android:layout_height="52dp"
                     android:layout_marginStart="14dp"
                     android:background="@drawable/bg_tv_card"
-                    android:contentDescription="انتخاب زبان صدا"
+                    android:contentDescription="@string/cd_audio_tracks"
                     android:focusable="true"
                     android:src="@drawable/ic_audiotrack" />
 
@@ -243,7 +252,7 @@
                     android:layout_height="52dp"
                     android:layout_marginStart="14dp"
                     android:background="@drawable/bg_tv_card"
-                    android:contentDescription="انتخاب زیرنویس"
+                    android:contentDescription="@string/cd_subtitles"
                     android:focusable="true"
                     android:src="@drawable/ic_subtitles" />
 
@@ -254,7 +263,7 @@
                     android:layout_height="52dp"
                     android:layout_marginStart="14dp"
                     android:background="@drawable/bg_tv_card"
-                    android:contentDescription="لیست شبکه‌ها"
+                    android:contentDescription="@string/cd_channel_list"
                     android:focusable="true"
                     android:src="@drawable/ic_channel_list" />
 
@@ -332,8 +341,12 @@
                 android:layout_height="42dp"
                 android:background="@drawable/bg_tv_button"
                 android:focusable="true"
+                android:nextFocusDown="@+id/btnPlayNextNow"
+                android:nextFocusLeft="@+id/btnCancelNextEp"
+                android:nextFocusRight="@+id/btnPlayNextNow"
+                android:nextFocusUp="@+id/btnPlayNextNow"
                 android:paddingHorizontal="20dp"
-                android:text="پخش فوری"
+                android:text="@string/player_play_next_now"
                 android:textColor="@color/bg_dark"
                 android:textSize="14sp"
                 android:textStyle="bold"
@@ -346,8 +359,12 @@
                 android:layout_marginStart="12dp"
                 android:background="@drawable/bg_tv_action_btn"
                 android:focusable="true"
+                android:nextFocusDown="@+id/btnCancelNextEp"
+                android:nextFocusLeft="@+id/btnCancelNextEp"
+                android:nextFocusRight="@+id/btnPlayNextNow"
+                android:nextFocusUp="@+id/btnCancelNextEp"
                 android:paddingHorizontal="20dp"
-                android:text="لغو"
+                android:text="@string/action_cancel"
                 android:textColor="@color/text_secondary"
                 android:textSize="14sp"
                 android:textStyle="bold"
@@ -369,7 +386,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="شبکه‌های این دسته"
+            android:text="@string/player_quick_list_title"
             android:textColor="@color/accent_primary"
             android:textSize="20sp"
             android:textStyle="bold" />

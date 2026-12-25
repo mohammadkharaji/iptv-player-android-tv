@@ -10,6 +10,7 @@
     android:clickable="true"
     android:clipToOutline="true"
     android:focusable="true"
+    android:layoutDirection="rtl"
     android:orientation="vertical"
     android:padding="8dp">
 
@@ -25,7 +26,7 @@
             android:layout_height="match_parent"
             android:scaleType="centerCrop"
             android:src="@drawable/bg_tv_card"
-            android:contentDescription="Episode Thumbnail" />
+            android:contentDescription="@string/cd_episode_thumbnail" />
 
         <!-- Gradient Scrim for Contrast -->
         <View
@@ -42,7 +43,7 @@
             android:padding="10dp"
             android:src="@drawable/ic_play"
             app:tint="@android:color/white"
-            android:contentDescription="Play Episode" />
+            android:contentDescription="@string/cd_play_episode" />
 
         <!-- Duration Badge -->
         <TextView
@@ -55,7 +56,7 @@
             android:paddingHorizontal="6dp"
             android:paddingVertical="3dp"
             android:textColor="@color/text_primary"
-            android:textSize="11sp"
+            android:textSize="12sp"
             android:textStyle="bold"
             tools:text="49:10" />
 
@@ -70,7 +71,7 @@
             android:paddingHorizontal="8dp"
             android:paddingVertical="3dp"
             android:textColor="@color/accent_gold"
-            android:textSize="11sp"
+            android:textSize="12sp"
             android:textStyle="bold"
             tools:text="E01" />
 
@@ -85,7 +86,7 @@
             android:paddingHorizontal="8dp"
             android:paddingVertical="3dp"
             android:textColor="@color/accent_emerald"
-            android:textSize="11sp"
+            android:textSize="12sp"
             android:textStyle="bold"
             android:visibility="gone"
             tools:text="✓ دیده شده"
@@ -113,6 +114,7 @@
         android:layout_marginTop="8dp"
         android:ellipsize="end"
         android:maxLines="1"
+        android:textAlignment="viewStart"
         android:textColor="@color/text_primary"
         android:textSize="15sp"
         android:textStyle="bold"
@@ -127,6 +129,7 @@
         android:ellipsize="end"
         android:lineSpacingExtra="2dp"
         android:maxLines="2"
+        android:textAlignment="viewStart"
         android:textColor="@color/text_muted"
         android:textSize="12sp"
         tools:text="خلاصه داستان این قسمت از سریال..." />

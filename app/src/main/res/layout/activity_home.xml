@@ -15,7 +15,7 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:alpha="0.28"
-        android:contentDescription="پس‌زمینه"
+        android:contentDescription="@string/cd_ambient_background"
         android:scaleType="centerCrop"
         android:src="@drawable/bg_ambient_live" />
 
@@ -50,7 +50,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="E&amp;M Player Pro"
+                    android:text="@string/app_name"
                     android:textColor="@color/text_primary"
                     android:textSize="20sp"
                     android:textStyle="bold" />
@@ -60,7 +60,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="10dp"
                     android:background="@drawable/bg_apple_badge"
-                    android:text="حرفه‌ای"
+                    android:text="@string/home_pro_badge"
                     android:textColor="@color/accent_primary"
                     android:textSize="12sp"
                     android:textStyle="bold" />
@@ -87,7 +87,7 @@
                     android:background="@drawable/bg_tv_sort_chip"
                     android:focusable="true"
                     android:paddingHorizontal="14dp"
-                    android:text="به‌روزرسانی"
+                    android:text="@string/action_refresh"
                     android:textColor="@color/text_sort_chip"
                     android:textSize="12sp"
                     android:textStyle="bold"
@@ -101,7 +101,7 @@
                     android:background="@drawable/bg_tv_sort_chip"
                     android:focusable="true"
                     android:paddingHorizontal="14dp"
-                    android:text="تنظیمات"
+                    android:text="@string/settings"
                     android:textColor="@color/text_sort_chip"
                     android:textSize="12sp"
                     android:textStyle="bold"
@@ -115,8 +115,8 @@
                     android:background="@drawable/bg_tv_sort_chip"
                     android:focusable="true"
                     android:paddingHorizontal="14dp"
-                    android:text="خروج"
-                    android:textColor="@color/accent_orange"
+                    android:text="@string/action_exit"
+                    android:textColor="@color/text_exit_chip"
                     android:textSize="12sp"
                     android:textStyle="bold"
                     app:backgroundTint="@null" />
@@ -135,7 +135,7 @@
                     android:id="@+id/ivHeroBackdrop"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
-                    android:contentDescription="تصویر ویژه"
+                    android:contentDescription="@string/cd_hero_backdrop"
                     android:scaleType="centerCrop"
                     android:src="@drawable/art_apple_movies" />
 
@@ -167,7 +167,7 @@
                             android:background="@drawable/bg_live_pill"
                             android:paddingHorizontal="12dp"
                             android:paddingVertical="4dp"
-                            android:text="پیشنهاد ویژه"
+                            android:text="@string/hero_featured_badge"
                             android:textColor="@android:color/white"
                             android:textSize="12sp"
                             android:textStyle="bold" />
@@ -178,7 +178,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginStart="10dp"
                             android:background="@drawable/bg_apple_badge"
-                            android:text="سینمای خانگی ۴K و FHD"
+                            android:text="@string/hero_default_meta"
                             android:textColor="@color/accent_gold"
                             android:textSize="12sp"
                             android:textStyle="bold" />
@@ -191,7 +191,7 @@
                         android:layout_marginTop="10dp"
                         android:ellipsize="end"
                         android:maxLines="1"
-                        android:text="تازه‌ترین فیلم‌ها و سریال‌ها"
+                        android:text="@string/hero_default_title"
                         android:textAlignment="viewStart"
                         android:textColor="@color/text_primary"
                         android:textSize="26sp"
@@ -214,7 +214,7 @@
                             android:background="@drawable/bg_tv_button"
                             android:focusable="true"
                             android:paddingHorizontal="22dp"
-                            android:text="مشاهده و پخش"
+                            android:text="@string/hero_cta_play"
                             android:textColor="@color/bg_dark"
                             android:textSize="14sp"
                             android:textStyle="bold"
@@ -228,7 +228,7 @@
                             android:background="@drawable/bg_tv_action_btn"
                             android:focusable="true"
                             android:paddingHorizontal="18dp"
-                            android:text="پیشنهاد بعدی"
+                            android:text="@string/hero_cta_next"
                             android:textColor="@color/text_primary"
                             android:textSize="14sp"
                             android:textStyle="bold"
@@ -278,7 +278,7 @@
                         android:layout_gravity="center_vertical|end"
                         android:layout_marginEnd="16dp"
                         android:alpha="0.22"
-                        android:contentDescription="پخش زنده"
+                        android:contentDescription="@string/live_tv"
                         android:src="@drawable/ic_tv_live"
                         app:tint="@android:color/white" />
 
@@ -340,7 +340,7 @@
                         android:layout_gravity="center_vertical|end"
                         android:layout_marginEnd="16dp"
                         android:alpha="0.22"
-                        android:contentDescription="فیلم‌ها"
+                        android:contentDescription="@string/movies"
                         android:src="@drawable/ic_movies"
                         app:tint="@android:color/white" />
 
@@ -389,7 +389,7 @@
                         android:layout_gravity="center_vertical|end"
                         android:layout_marginEnd="16dp"
                         android:alpha="0.22"
-                        android:contentDescription="سریال‌ها"
+                        android:contentDescription="@string/series"
                         android:src="@drawable/ic_series"
                         app:tint="@android:color/white" />
 
@@ -437,7 +437,7 @@
                         android:layout_gravity="center_vertical|end"
                         android:layout_marginEnd="16dp"
                         android:alpha="0.22"
-                        android:contentDescription="علاقه‌مندی‌ها"
+                        android:contentDescription="@string/favorites"
                         android:src="@drawable/ic_favorite_border"
                         app:tint="@android:color/white" />
 
@@ -460,7 +460,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="3dp"
-                            android:text="شبکه‌های برگزیده"
+                            android:text="@string/home_favorites_subtitle"
                             android:textColor="#B3FFFFFF"
                             android:textSize="12sp" />
                     </LinearLayout>
@@ -482,7 +482,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="ادامه تماشا"
+                    android:text="@string/home_section_continue_watching"
                     android:textColor="@color/text_primary"
                     android:textSize="18sp"
                     android:textStyle="bold" />
@@ -513,7 +513,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="تازه‌ترین فیلم‌ها"
+                    android:text="@string/home_section_recent_movies"
                     android:textColor="@color/text_primary"
                     android:textSize="18sp"
                     android:textStyle="bold" />
@@ -544,7 +544,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="تازه‌ترین سریال‌ها"
+                    android:text="@string/home_section_recent_series"
                     android:textColor="@color/text_primary"
                     android:textSize="18sp"
                     android:textStyle="bold" />

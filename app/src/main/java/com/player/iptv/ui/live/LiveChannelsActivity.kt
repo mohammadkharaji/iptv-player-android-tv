@@ -1,360 +1,334 @@
 package com.player.iptv.ui.live
 
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
-import android.widget.Button
-import android.widget.ImageView
-import android.widget.ProgressBar
-import android.widget.TextView
+import android.widget.Toast
 import androidx.annotation.OptIn
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.ui.PlayerView
 import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
+import androidx.recyclerview.widget.SimpleItemAnimator
 import coil.load
 import com.player.iptv.IptvApplication
 import com.player.iptv.R
 import com.player.iptv.core.constants.AppConstants
-import com.player.iptv.core.session.SessionManager
-import com.player.iptv.data.db.entity.CategoryEntity
-import com.player.iptv.data.db.entity.StreamEntity
-import com.player.iptv.data.repository.IptvRepository
+import com.player.iptv.data.db.dao.ChannelListItem
+import com.player.iptv.databinding.ActivityLiveChannelsBinding
 import com.player.iptv.player.IptvPlayerManager
 import com.player.iptv.ui.player.PlayerActivity
 import com.player.iptv.ui.tv.TvFocusHelper
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 @OptIn(UnstableApi::class)
-class LiveChannelsActivity : AppCompatActivity(), IptvPlayerManager.PlaybackListener {
+class LiveChannelsActivity :
+    AppCompatActivity(),
+    IptvPlayerManager.PlaybackListener {
+    private lateinit var binding: ActivityLiveChannelsBinding
 
-    private lateinit var iptvRepository: IptvRepository
-    private lateinit var sessionManager: SessionManager
+    private val viewModel: LiveChannelsViewModel by lazy {
+        ViewModelProvider(
+            this,
+            LiveChannelsViewModel.factory((application as IptvApplication).container),
+        )[LiveChannelsViewModel::class.java]
+    }
 
-    // RecyclerViews & Adapters
-    private lateinit var rvCategories: RecyclerView
-    private lateinit var rvChannels: RecyclerView
     private lateinit var categoryAdapter: CategoryAdapter
     private lateinit var channelAdapter: ChannelAdapter
-
-    // Headers & Labels
-    private lateinit var tvTotalCategoriesCount: TextView
-    private lateinit var tvCurrentCategoryTitle: TextView
-    private lateinit var tvChannelsCount: TextView
-
-    // Detail Pane
-    private lateinit var ivDetailLogo: ImageView
-    private lateinit var tvDetailName: TextView
-    private lateinit var tvDetailCategory: TextView
-    private lateinit var tvEpgProgramTitle: TextView
-    private lateinit var tvEpgProgramTime: TextView
-    private lateinit var tvEpgProgramDesc: TextView
-    private lateinit var btnWatchFullscreen: Button
-    private lateinit var btnChannelFavorite: android.widget.ImageButton
-
-    // Mini Preview Player
-    private lateinit var miniPlayerView: PlayerView
-    private lateinit var miniLoadingSpinner: ProgressBar
-    private lateinit var tvMiniPlayerChannelTitle: TextView
     private lateinit var miniPlayerManager: IptvPlayerManager
 
-    private var selectedChannel: StreamEntity? = null
-    private var currentlyPlayingChannel: StreamEntity? = null
-    private var currentCategoryId: String = CATEGORY_ALL
-
-    private var loadChannelsJob: Job? = null
-    private var epgJob: Job? = null
-    private var initialLoaded = false
-    private lateinit var skeletonLiveChannels: View
-    private var skeletonAnimator: android.animation.ObjectAnimator? = null
+    private var skeletonAnimator: ObjectAnimator? = null
+    private var lastDetailSignature: Pair<Int, String?>? = null
+    private var initialMiniPlayerStarted = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_live_channels)
-
-        sessionManager = SessionManager(this)
-        iptvRepository = IptvRepository(
-            (application as IptvApplication).database,
-            sessionManager
-        )
+        binding = ActivityLiveChannelsBinding.inflate(layoutInflater)
+        setContentView(binding.root)
 
         initViews()
         setupMiniPlayer()
         setupRecyclerViews()
-        loadCategories()
+        observeViewModel()
     }
 
     private fun initViews() {
-        rvCategories = findViewById(R.id.rvCategories)
-        rvChannels = findViewById(R.id.rvChannels)
-        tvTotalCategoriesCount = findViewById(R.id.tvTotalCategoriesCount)
-        tvCurrentCategoryTitle = findViewById(R.id.tvCurrentCategoryTitle)
-        tvChannelsCount = findViewById(R.id.tvChannelsCount)
+        TvFocusHelper.attachButtonFocus(binding.btnWatchFullscreen)
+        TvFocusHelper.attachButtonFocus(binding.btnChannelFavorite)
 
-        ivDetailLogo = findViewById(R.id.ivDetailLogo)
-        tvDetailName = findViewById(R.id.tvDetailName)
-        tvDetailCategory = findViewById(R.id.tvDetailCategory)
-        tvEpgProgramTitle = findViewById(R.id.tvEpgProgramTitle)
-        tvEpgProgramTime = findViewById(R.id.tvEpgProgramTime)
-        tvEpgProgramDesc = findViewById(R.id.tvEpgProgramDesc)
-        btnWatchFullscreen = findViewById(R.id.btnWatchFullscreen)
-        btnChannelFavorite = findViewById(R.id.btnChannelFavorite)
-
-        miniPlayerView = findViewById(R.id.miniPlayerView)
-        miniLoadingSpinner = findViewById(R.id.miniLoadingSpinner)
-        tvMiniPlayerChannelTitle = findViewById(R.id.tvMiniPlayerChannelTitle)
-        skeletonLiveChannels = findViewById(R.id.skeletonLiveChannels)
-
-        TvFocusHelper.attachButtonFocus(btnWatchFullscreen)
-        TvFocusHelper.attachButtonFocus(btnChannelFavorite)
-
-        btnWatchFullscreen.setOnClickListener {
-            selectedChannel?.let { openPlayer(it) }
+        binding.btnWatchFullscreen.setOnClickListener {
+            viewModel.openFullscreenForSelected()
         }
 
-        btnChannelFavorite.setOnClickListener {
-            selectedChannel?.let { ch ->
-                val newFav = !ch.isFavorite
-                val updated = ch.copy(isFavorite = newFav)
-                selectedChannel = updated
-                updateChannelFavoriteIcon(newFav)
-                lifecycleScope.launch {
-                    iptvRepository.toggleFavorite(ch.streamId, newFav)
-                }
-                android.widget.Toast.makeText(
-                    this,
-                    if (newFav) "به علاقه‌مندی‌ها اضافه شد" else "از علاقه‌مندی‌ها حذف شد",
-                    android.widget.Toast.LENGTH_SHORT
-                ).show()
-            }
+        binding.btnChannelFavorite.setOnClickListener {
+            viewModel.toggleSelectedFavorite()
         }
     }
 
     private fun setupMiniPlayer() {
-        miniPlayerManager = IptvPlayerManager(this, isLiveStream = true).apply {
-            listener = this@LiveChannelsActivity
-            initializePlayer(miniPlayerView)
-        }
+        val container = (application as IptvApplication).container
+        miniPlayerManager =
+            IptvPlayerManager(
+                context = this,
+                isLiveStream = true,
+                okHttpClientOverride = container.liveStreamOkHttpClient,
+                enableMediaSession = false,
+            ).apply {
+                listener = this@LiveChannelsActivity
+                initializePlayer(binding.miniPlayerView)
+            }
     }
 
     private fun setupRecyclerViews() {
-        categoryAdapter = CategoryAdapter { category ->
-            currentCategoryId = category.categoryId
-            tvCurrentCategoryTitle.text = category.categoryName
-            loadChannels(category.categoryId)
-        }
-        rvCategories.layoutManager = LinearLayoutManager(this)
-        rvCategories.adapter = categoryAdapter
-
-        channelAdapter = ChannelAdapter(
-            onChannelClick = { channel ->
-                if (currentlyPlayingChannel?.streamId == channel.streamId) {
-                    // Second click on the same active channel opens fullscreen!
-                    openPlayer(channel)
-                } else {
-                    // First click plays in the Mini Preview box
-                    playInMiniPlayer(channel)
-                }
-            },
-            onChannelFocused = { channel ->
-                displayChannelDetails(channel)
-            },
-            onFavoriteToggle = { channel ->
-                val newFav = !channel.isFavorite
-                if (selectedChannel?.streamId == channel.streamId) {
-                    selectedChannel = channel.copy(isFavorite = newFav)
-                    updateChannelFavoriteIcon(newFav)
-                }
-                lifecycleScope.launch {
-                    iptvRepository.toggleFavorite(channel.streamId, newFav)
-                }
-                android.widget.Toast.makeText(
-                    this,
-                    if (newFav) "به علاقه‌مندی‌ها اضافه شد" else "از علاقه‌مندی‌ها حذف شد",
-                    android.widget.Toast.LENGTH_SHORT
-                ).show()
+        categoryAdapter =
+            CategoryAdapter { category ->
+                viewModel.selectCategory(category)
             }
-        )
-        rvChannels.layoutManager = LinearLayoutManager(this)
-        rvChannels.adapter = channelAdapter
+        binding.rvCategories.layoutManager = LinearLayoutManager(this)
+        binding.rvCategories.setHasFixedSize(true)
+        (binding.rvCategories.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
+        binding.rvCategories.adapter = categoryAdapter
+
+        channelAdapter =
+            ChannelAdapter(
+                onChannelClick = { channel ->
+                    viewModel.onChannelClicked(channel)
+                },
+                onChannelFocused = { channel ->
+                    viewModel.onChannelFocused(channel)
+                },
+                onFavoriteToggle = { channel ->
+                    viewModel.toggleFavorite(channel)
+                },
+            )
+        binding.rvChannels.layoutManager = LinearLayoutManager(this)
+        binding.rvChannels.setHasFixedSize(true)
+        (binding.rvChannels.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
+        binding.rvChannels.adapter = channelAdapter
     }
 
-    private fun playInMiniPlayer(channel: StreamEntity) {
-        currentlyPlayingChannel = channel
-        channelAdapter.playingStreamId = channel.streamId
-        tvMiniPlayerChannelTitle.text = channel.name
-        miniLoadingSpinner.visibility = View.VISIBLE
-
-        val streamUrl = sessionManager.buildLiveStreamUrl(channel.streamId)
-        miniPlayerManager.playStream(streamUrl)
-    }
-
-    private fun loadCategories() {
-        val filterFav = intent.getBooleanExtra(EXTRA_FILTER_FAVORITES, false)
-
+    private fun observeViewModel() {
         lifecycleScope.launch {
-            iptvRepository.getLiveCategories().collectLatest { list ->
-                tvTotalCategoriesCount.text = "${list.size} دسته"
-
-                val fullList = mutableListOf<CategoryEntity>()
-                fullList.add(CategoryEntity(CATEGORY_ALL, "همه شبکه‌ها", AppConstants.TYPE_LIVE))
-                fullList.add(CategoryEntity(CATEGORY_FAVORITES, "★ علاقه‌مندی‌ها", AppConstants.TYPE_LIVE))
-                fullList.addAll(list)
-                categoryAdapter.submitList(fullList)
-
-                if (!initialLoaded) {
-                    initialLoaded = true
-                    if (filterFav) {
-                        currentCategoryId = CATEGORY_FAVORITES
-                        tvCurrentCategoryTitle.text = "علاقه‌مندی‌ها"
-                        loadChannels(CATEGORY_FAVORITES)
-                    } else {
-                        loadChannels(CATEGORY_ALL)
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    viewModel.uiState.collect { state ->
+                        renderUiState(state)
                     }
                 }
+                launch {
+                    viewModel.epgState.collect { epg ->
+                        binding.tvEpgProgramTitle.text = epg.title
+                        binding.tvEpgProgramTime.text = epg.time
+                        binding.tvEpgProgramDesc.text = epg.description
+                    }
+                }
+                launch {
+                    viewModel.events.collect { event ->
+                        handleEvent(event)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun renderUiState(state: LiveChannelsUiState) {
+        binding.tvTotalCategoriesCount.text =
+            getString(R.string.categories_count_badge, state.rawCategoriesCount)
+        binding.tvCurrentCategoryTitle.text = state.currentCategoryTitle
+
+        if (state.categories.isNotEmpty()) {
+            categoryAdapter.submitList(state.categories)
+            categoryAdapter.setSelectedCategoryId(state.currentCategoryId)
+        }
+
+        showChannelSkeleton(state.isLoadingChannels)
+
+        if (!state.isLoadingChannels && state.channels.isNotEmpty()) {
+            binding.tvChannelsCount.visibility = View.VISIBLE
+            binding.tvChannelsCount.text =
+                getString(R.string.live_channels_count_badge, state.channels.size)
+        } else {
+            binding.tvChannelsCount.visibility = View.GONE
+        }
+
+        channelAdapter.submitList(state.channels)
+
+        val selected = state.selectedChannel
+        channelAdapter.selectedStreamId = selected?.streamId ?: -1
+        channelAdapter.playingStreamId = state.playingChannel?.streamId ?: -1
+
+        if (selected != null) {
+            renderSelectedChannelDetails(selected, state.currentCategoryTitle)
+        }
+    }
+
+    private fun handleEvent(event: LiveChannelsEvent) {
+        when (event) {
+            is LiveChannelsEvent.ShowToast -> {
+                Toast.makeText(this, event.message, Toast.LENGTH_SHORT).show()
+            }
+            is LiveChannelsEvent.PlayInMiniPlayer -> {
+                initialMiniPlayerStarted = true
+                playInMiniPlayer(event.channel, event.streamUrl)
+            }
+            is LiveChannelsEvent.OpenFullscreenPlayer -> {
+                openPlayer(event.channel, event.streamUrl, event.categoryId)
             }
         }
     }
 
     private fun showChannelSkeleton(show: Boolean) {
         if (show) {
-            skeletonLiveChannels.visibility = View.VISIBLE
-            if (skeletonAnimator == null) {
-                skeletonAnimator = android.animation.ObjectAnimator.ofFloat(skeletonLiveChannels, View.ALPHA, 0.4f, 0.95f).apply {
-                    duration = 750
-                    repeatMode = android.animation.ValueAnimator.REVERSE
-                    repeatCount = android.animation.ValueAnimator.INFINITE
-                }
+            binding.skeletonLiveChannels.visibility = View.VISIBLE
+            if (TvFocusHelper.isReducedMotionEnabled(this)) {
+                skeletonAnimator?.cancel()
+                binding.skeletonLiveChannels.alpha = 0.7f
+                return
             }
-            skeletonAnimator?.start()
+            if (skeletonAnimator == null) {
+                skeletonAnimator =
+                    ObjectAnimator
+                        .ofFloat(
+                            binding.skeletonLiveChannels,
+                            View.ALPHA,
+                            0.4f,
+                            0.95f,
+                        ).apply {
+                            duration = 750
+                            repeatMode = ValueAnimator.REVERSE
+                            repeatCount = ValueAnimator.INFINITE
+                        }
+            }
+            if (skeletonAnimator?.isRunning != true) {
+                skeletonAnimator?.start()
+            }
         } else {
             skeletonAnimator?.cancel()
-            skeletonLiveChannels.visibility = View.GONE
-        }
-    }
-
-    private fun loadChannels(categoryId: String) {
-        val db = (application as IptvApplication).database
-        loadChannelsJob?.cancel()
-        showChannelSkeleton(true)
-        tvChannelsCount.visibility = View.GONE
-        loadChannelsJob = lifecycleScope.launch {
-            val flow = when (categoryId) {
-                CATEGORY_ALL -> db.streamDao().getStreamsByType(AppConstants.TYPE_LIVE)
-                CATEGORY_FAVORITES -> db.streamDao().getFavoriteStreams()
-                else -> db.streamDao().getStreamsByCategory(categoryId)
-            }
-
-            flow.collectLatest { channels ->
-                showChannelSkeleton(false)
-                if (channels.isNotEmpty()) {
-                    tvChannelsCount.visibility = View.VISIBLE
-                    tvChannelsCount.text = "${channels.size} شبکه"
-                } else {
-                    tvChannelsCount.visibility = View.GONE
-                }
-                channelAdapter.submitList(channels)
-                if (channels.isNotEmpty()) {
-                    displayChannelDetails(channels[0])
-                    // Auto-start preview on first channel if nothing playing yet
-                    if (currentlyPlayingChannel == null) {
-                        playInMiniPlayer(channels[0])
-                    }
-                }
-            }
+            binding.skeletonLiveChannels.alpha = 1f
+            binding.skeletonLiveChannels.visibility = View.GONE
         }
     }
 
     private fun updateChannelFavoriteIcon(isFavorite: Boolean) {
-        btnChannelFavorite.setImageResource(
-            if (isFavorite) R.drawable.ic_favorite else R.drawable.ic_favorite_border
+        binding.btnChannelFavorite.setImageResource(
+            if (isFavorite) R.drawable.ic_favorite else R.drawable.ic_favorite_border,
         )
     }
 
-    private fun displayChannelDetails(channel: StreamEntity) {
-        selectedChannel = channel
+    private fun renderSelectedChannelDetails(
+        channel: ChannelListItem,
+        categoryTitle: String,
+    ) {
         updateChannelFavoriteIcon(channel.isFavorite)
-        tvDetailName.text = channel.name
-        tvDetailCategory.text = "دسته: ${tvCurrentCategoryTitle.text}"
+        binding.tvDetailName.text = channel.name
+        binding.tvDetailCategory.text = getString(R.string.live_detail_category_format, categoryTitle)
 
-        if (!channel.streamIcon.isNullOrEmpty()) {
-            ivDetailLogo.load(channel.streamIcon) {
-                crossfade(true)
-                placeholder(R.drawable.bg_tv_card)
-                error(R.drawable.bg_tv_card)
-            }
-        } else {
-            ivDetailLogo.setImageResource(R.drawable.bg_tv_card)
-        }
-
-        // Fetch on-demand EPG
-        tvEpgProgramTitle.text = "در حال بارگذاری جدول پخش..."
-        tvEpgProgramTime.text = ""
-        tvEpgProgramDesc.text = ""
-
-        epgJob?.cancel()
-        epgJob = lifecycleScope.launch {
-            // Debounce EPG network fetch during rapid D-pad scrolling
-            delay(350L)
-            channel.epgChannelId?.let { epgId ->
-                iptvRepository.fetchChannelEpg(channel.streamId, epgId)
-                val currentEpg = iptvRepository.getCurrentEpg(epgId)
-                if (currentEpg != null) {
-                    tvEpgProgramTitle.text = currentEpg.title
-                    tvEpgProgramTime.text = "${currentEpg.startFormatted ?: ""} - ${currentEpg.endFormatted ?: ""}"
-                    tvEpgProgramDesc.text = currentEpg.description ?: "توضیحاتی برای این برنامه ثبت نشده است."
-                } else {
-                    tvEpgProgramTitle.text = "اطلاعات برنامه در دسترس نیست"
-                    tvEpgProgramDesc.text = "برای این شبکه جدول EPG فعالی یافت نشد."
+        val sig = channel.streamId to channel.streamIcon
+        if (lastDetailSignature != sig) {
+            lastDetailSignature = sig
+            if (!channel.streamIcon.isNullOrEmpty()) {
+                binding.ivDetailLogo.load(channel.streamIcon) {
+                    size(128, 128)
+                    crossfade(true)
+                    placeholder(R.drawable.bg_tv_card)
+                    error(R.drawable.bg_tv_card)
                 }
-            } ?: run {
-                tvEpgProgramTitle.text = "اطلاعات برنامه در دسترس نیست"
-                tvEpgProgramDesc.text = "برای این شبکه شناسه EPG ثبت نشده است."
+            } else {
+                binding.ivDetailLogo.setImageResource(R.drawable.bg_tv_card)
             }
         }
     }
 
-    private fun openPlayer(channel: StreamEntity) {
-        miniPlayerManager.stop()
+    private fun playInMiniPlayer(
+        channel: ChannelListItem,
+        streamUrl: String,
+    ) {
+        channelAdapter.playingStreamId = channel.streamId
+        binding.tvMiniPlayerChannelTitle.text = channel.name
+        binding.tvMiniPlayerQualityBadge.text = ""
+        binding.tvMiniPlayerQualityBadge.visibility = View.GONE
+        binding.miniLoadingSpinner.visibility = View.VISIBLE
+        miniPlayerManager.playStream(streamUrl, title = channel.name)
+    }
 
-        val intent = Intent(this, PlayerActivity::class.java).apply {
-            putExtra(PlayerActivity.EXTRA_STREAM_ID, channel.streamId)
-            putExtra(PlayerActivity.EXTRA_STREAM_NAME, channel.name)
-            putExtra(PlayerActivity.EXTRA_STREAM_URL, sessionManager.buildLiveStreamUrl(channel.streamId))
-            putExtra(PlayerActivity.EXTRA_STREAM_TYPE, AppConstants.TYPE_LIVE)
-            putExtra(PlayerActivity.EXTRA_CATEGORY_ID, currentCategoryId)
-        }
+    private fun openPlayer(
+        channel: ChannelListItem,
+        streamUrl: String,
+        categoryId: String,
+    ) {
+        miniPlayerManager.stop()
+        val intent =
+            Intent(this, PlayerActivity::class.java).apply {
+                putExtra(AppConstants.EXTRA_STREAM_ID, channel.streamId)
+                putExtra(AppConstants.EXTRA_STREAM_NAME, channel.name)
+                putExtra(AppConstants.EXTRA_STREAM_URL, streamUrl)
+                putExtra(AppConstants.EXTRA_STREAM_TYPE, AppConstants.TYPE_LIVE)
+                putExtra(AppConstants.EXTRA_CATEGORY_ID, categoryId)
+            }
         startActivity(intent)
     }
 
     // PlaybackListener Implementation
-    override fun onPlaybackStateChanged(isPlaying: Boolean, isBuffering: Boolean) {
+    override fun onPlaybackStateChanged(
+        isPlaying: Boolean,
+        isBuffering: Boolean,
+    ) {
         runOnUiThread {
-            miniLoadingSpinner.visibility = if (isBuffering) View.VISIBLE else View.GONE
+            binding.miniLoadingSpinner.visibility = if (isBuffering) View.VISIBLE else View.GONE
         }
     }
 
-    override fun onVideoSizeChanged(width: Int, height: Int, resolutionBadge: String) {}
-
-    override fun onError(errorMessage: String, isRetrying: Boolean) {
+    override fun onVideoSizeChanged(
+        width: Int,
+        height: Int,
+        resolutionBadge: String,
+    ) {
         runOnUiThread {
-            if (!isRetrying) {
-                miniLoadingSpinner.visibility = View.GONE
+            val shortBadge =
+                when {
+                    resolutionBadge.isBlank() && width <= 0 && height <= 0 -> ""
+                    height >= 2160 || width >= 3840 || resolutionBadge.startsWith("4K", ignoreCase = true) -> "4K"
+                    height >= 1080 || width >= 1920 || resolutionBadge.startsWith("FHD", ignoreCase = true) -> "FHD"
+                    height >= 720 || width >= 1280 || resolutionBadge.startsWith("HD", ignoreCase = true) -> "HD"
+                    height > 0 || resolutionBadge.startsWith("SD", ignoreCase = true) -> "SD"
+                    else -> ""
+                }
+            if (shortBadge.isBlank()) {
+                binding.tvMiniPlayerQualityBadge.visibility = View.GONE
+            } else {
+                binding.tvMiniPlayerQualityBadge.text = shortBadge
+                binding.tvMiniPlayerQualityBadge.visibility = View.VISIBLE
             }
         }
     }
 
-    override fun onPositionDiscontinuity(currentPositionMs: Long, durationMs: Long) {}
+    override fun onError(
+        errorMessage: String,
+        isRetrying: Boolean,
+    ) {
+        runOnUiThread {
+            if (!isRetrying) {
+                binding.miniLoadingSpinner.visibility = View.GONE
+            }
+        }
+    }
 
     override fun onResume() {
         super.onResume()
-        currentlyPlayingChannel?.let {
-            playInMiniPlayer(it)
+        val playing = viewModel.uiState.value.playingChannel
+        if (playing != null && initialMiniPlayerStarted) {
+            lifecycleScope.launch {
+                val url = viewModel.resolveLiveStreamUrl(playing.streamId)
+                if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                    playInMiniPlayer(playing, url)
+                }
+            }
         }
     }
 
@@ -367,14 +341,13 @@ class LiveChannelsActivity : AppCompatActivity(), IptvPlayerManager.PlaybackList
         super.onDestroy()
         skeletonAnimator?.cancel()
         skeletonAnimator = null
-        epgJob?.cancel()
         miniPlayerManager.release()
     }
 
     companion object {
-        const val CATEGORY_ALL = "all_channels"
-        const val CATEGORY_FAVORITES = "favorite_channels"
-        const val EXTRA_FILTER_FAVORITES = "extra_filter_favorites"
-        const val EXTRA_SHOW_EPG = "extra_show_epg"
+        const val CATEGORY_ALL = AppConstants.CATEGORY_ALL_CHANNELS
+        const val CATEGORY_FAVORITES = AppConstants.CATEGORY_FAVORITE_CHANNELS
+        const val EXTRA_FILTER_FAVORITES = AppConstants.EXTRA_FILTER_FAVORITES
+        const val EXTRA_SHOW_EPG = AppConstants.EXTRA_SHOW_EPG
     }
 }

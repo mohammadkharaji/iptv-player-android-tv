@@ -2,18 +2,24 @@ package com.player.iptv.ui.settings
 
 import android.content.Intent
 import android.os.Bundle
-import android.widget.Button
-import android.widget.TextView
+import android.view.View
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import coil.annotation.ExperimentalCoilApi
+import com.player.iptv.BuildConfig
 import com.player.iptv.IptvApplication
 import com.player.iptv.R
 import com.player.iptv.core.session.SessionManager
+import com.player.iptv.core.session.WatchProgressManager
 import com.player.iptv.core.update.AppUpdateManager
 import com.player.iptv.core.update.UpdateCheckResult
+import com.player.iptv.data.db.AppDatabase
 import com.player.iptv.data.repository.IptvRepository
 import com.player.iptv.data.repository.SyncProgress
+import com.player.iptv.databinding.ActivitySettingsBinding
+import com.player.iptv.di.AppContainer
+import com.player.iptv.tv.PosterProxyProvider
 import com.player.iptv.tv.TvChannelSyncScheduler
 import com.player.iptv.ui.login.LoginActivity
 import com.player.iptv.ui.tv.TvDialogHelper
@@ -24,98 +30,127 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class SettingsActivity : AppCompatActivity() {
-
+    private lateinit var binding: ActivitySettingsBinding
+    private lateinit var container: AppContainer
     private lateinit var sessionManager: SessionManager
+    private lateinit var database: AppDatabase
     private lateinit var iptvRepository: IptvRepository
+    private lateinit var watchProgressManager: WatchProgressManager
     private lateinit var updateManager: AppUpdateManager
 
-    private lateinit var tvSettingsUser: TextView
-    private lateinit var tvSettingsServer: TextView
-    private lateinit var tvSettingsExp: TextView
-    private lateinit var tvSettingsConnections: TextView
-    private lateinit var tvSettingsMac: TextView
-    private lateinit var tvSettingsVersion: TextView
-
-    private lateinit var btnSettingsRefresh: Button
-    private lateinit var btnSettingsClearCache: Button
-    private lateinit var btnSettingsCheckUpdate: Button
-    private lateinit var btnSettingsLogin: Button
-    private lateinit var btnSettingsLogout: Button
+    private var isRefreshing: Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_settings)
+        binding = ActivitySettingsBinding.inflate(layoutInflater)
+        setContentView(binding.root)
 
-        sessionManager = SessionManager(this)
-        updateManager = AppUpdateManager(this)
-        iptvRepository = IptvRepository(
-            (application as IptvApplication).database,
-            sessionManager
-        )
+        container = (application as IptvApplication).container
+        sessionManager = container.sessionManager
+        database = container.database
+        iptvRepository = container.iptvRepository
+        watchProgressManager = container.watchProgressManager
+        updateManager = container.appUpdateManager
 
         initViews()
-        populateInfo()
+        lifecycleScope.launch {
+            sessionManager.ensureLoaded()
+            populateInfo()
+        }
     }
 
     private fun initViews() {
-        tvSettingsUser = findViewById(R.id.tvSettingsUser)
-        tvSettingsServer = findViewById(R.id.tvSettingsServer)
-        tvSettingsExp = findViewById(R.id.tvSettingsExp)
-        tvSettingsConnections = findViewById(R.id.tvSettingsConnections)
-        tvSettingsMac = findViewById(R.id.tvSettingsMac)
-        tvSettingsVersion = findViewById(R.id.tvSettingsVersion)
+        TvFocusHelper.attachButtonFocus(binding.btnSettingsRefresh)
+        TvFocusHelper.attachButtonFocus(binding.btnSettingsClearCache)
+        TvFocusHelper.attachButtonFocus(binding.btnSettingsCheckUpdate)
+        TvFocusHelper.attachButtonFocus(binding.btnSettingsLogin)
+        TvFocusHelper.attachButtonFocus(binding.btnSettingsLogout)
 
-        btnSettingsRefresh = findViewById(R.id.btnSettingsRefresh)
-        btnSettingsClearCache = findViewById(R.id.btnSettingsClearCache)
-        btnSettingsCheckUpdate = findViewById(R.id.btnSettingsCheckUpdate)
-        btnSettingsLogin = findViewById(R.id.btnSettingsLogin)
-        btnSettingsLogout = findViewById(R.id.btnSettingsLogout)
+        binding.btnSettingsCheckUpdate.visibility =
+            if (BuildConfig.ENABLE_SELF_UPDATE) View.VISIBLE else View.GONE
 
-        TvFocusHelper.attachButtonFocus(btnSettingsRefresh)
-        TvFocusHelper.attachButtonFocus(btnSettingsClearCache)
-        TvFocusHelper.attachButtonFocus(btnSettingsCheckUpdate)
-        TvFocusHelper.attachButtonFocus(btnSettingsLogin)
-        TvFocusHelper.attachButtonFocus(btnSettingsLogout)
+        binding.btnSettingsRefresh.setOnClickListener {
+            if (isRefreshing) return@setOnClickListener
+            isRefreshing = true
+            val originalText = binding.btnSettingsRefresh.text
+            binding.btnSettingsRefresh.isEnabled = false
+            binding.btnSettingsRefresh.text = getString(R.string.settings_btn_refreshing)
+            Toast
+                .makeText(
+                    this,
+                    getString(R.string.settings_sync_in_progress),
+                    Toast.LENGTH_SHORT,
+                ).show()
 
-        btnSettingsRefresh.setOnClickListener {
-            Toast.makeText(this, "همگام‌سازی در حال انجام است...", Toast.LENGTH_SHORT).show()
             lifecycleScope.launch {
-                iptvRepository.syncAll { progress ->
-                    when (progress) {
-                        is SyncProgress.Completed -> {
-                            TvChannelSyncScheduler.enqueueImmediateSync(this@SettingsActivity)
-                            runOnUiThread {
-                                Toast.makeText(this@SettingsActivity, "همگام‌سازی با موفقیت انجام شد", Toast.LENGTH_SHORT).show()
+                try {
+                    iptvRepository.syncAll().collect { progress ->
+                        when (progress) {
+                            is SyncProgress.Completed -> {
+                                AppDatabase.clearNeedsResyncV2(this@SettingsActivity)
+                                TvChannelSyncScheduler.enqueueImmediateSync(this@SettingsActivity)
+                                Toast
+                                    .makeText(
+                                        this@SettingsActivity,
+                                        getString(R.string.settings_sync_success),
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
                             }
-                        }
-                        is SyncProgress.Failed -> {
-                            runOnUiThread {
-                                Toast.makeText(this@SettingsActivity, "خطا در همگام‌سازی: ${progress.error}", Toast.LENGTH_SHORT).show()
+                            is SyncProgress.Failed -> {
+                                Toast
+                                    .makeText(
+                                        this@SettingsActivity,
+                                        getString(R.string.settings_sync_failed, progress.error),
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
                             }
+                            else -> {}
                         }
-                        else -> {}
                     }
+                } finally {
+                    isRefreshing = false
+                    binding.btnSettingsRefresh.isEnabled = true
+                    binding.btnSettingsRefresh.text = originalText
                 }
             }
         }
 
-        btnSettingsClearCache.setOnClickListener {
-            lifecycleScope.launch {
-                val db = (application as IptvApplication).database
-                withContext(Dispatchers.IO) {
-                    db.clearAllTables()
+        binding.btnSettingsClearCache.setOnClickListener {
+            TvDialogHelper.showConfirmDialog(
+                context = this,
+                icon = "🗑",
+                title = getString(R.string.settings_clear_cache_title),
+                message = getString(R.string.settings_clear_cache_message),
+                confirmText = getString(R.string.settings_clear_cache_confirm),
+                confirmTextColor = getColor(R.color.accent_orange),
+            ) {
+                lifecycleScope.launch {
+                    withContext(Dispatchers.IO) {
+                        watchProgressManager.clearAll()
+                        database.clearAllTables()
+                        PosterProxyProvider.clearCache(this@SettingsActivity)
+                        clearCoilDiskCache()
+                    }
+                    container.imageLoader.memoryCache?.clear()
+                    TvChannelSyncScheduler.clearOnLogout(this@SettingsActivity)
+                    Toast
+                        .makeText(
+                            this@SettingsActivity,
+                            getString(R.string.settings_clear_cache_done),
+                            Toast.LENGTH_SHORT,
+                        ).show()
                 }
-                Toast.makeText(this@SettingsActivity, "حافظه دیتابیس پاک شد", Toast.LENGTH_SHORT).show()
             }
         }
 
-        btnSettingsCheckUpdate.setOnClickListener {
-            btnSettingsCheckUpdate.isEnabled = false
-            btnSettingsCheckUpdate.text = "⏳ در حال بررسی به‌روزرسانی..."
+        binding.btnSettingsCheckUpdate.setOnClickListener {
+            if (!BuildConfig.ENABLE_SELF_UPDATE) return@setOnClickListener
+            binding.btnSettingsCheckUpdate.isEnabled = false
+            binding.btnSettingsCheckUpdate.text = getString(R.string.settings_btn_checking_update)
             lifecycleScope.launch {
                 val result = updateManager.checkForUpdate(force = true)
-                btnSettingsCheckUpdate.isEnabled = true
-                btnSettingsCheckUpdate.text = "⬆ بررسی به‌روزرسانی برنامه"
+                binding.btnSettingsCheckUpdate.isEnabled = true
+                binding.btnSettingsCheckUpdate.text = getString(R.string.settings_btn_check_update)
                 when (result) {
                     is UpdateCheckResult.Available -> {
                         if (!isFinishing && !isDestroyed) {
@@ -123,67 +158,92 @@ class SettingsActivity : AppCompatActivity() {
                                 activity = this@SettingsActivity,
                                 updateManager = updateManager,
                                 info = result.info,
-                                isManualCheck = true
+                                isManualCheck = true,
                             )
                         }
                     }
                     is UpdateCheckResult.UpToDate -> {
-                        Toast.makeText(
-                            this@SettingsActivity,
-                            "برنامه به‌روز است (نسخه ${updateManager.currentVersionName()})",
-                            Toast.LENGTH_SHORT
-                        ).show()
+                        Toast
+                            .makeText(
+                                this@SettingsActivity,
+                                getString(
+                                    R.string.settings_up_to_date,
+                                    updateManager.currentVersionName(),
+                                ),
+                                Toast.LENGTH_SHORT,
+                            ).show()
                     }
                     is UpdateCheckResult.Error -> {
-                        Toast.makeText(
-                            this@SettingsActivity,
-                            result.message,
-                            Toast.LENGTH_LONG
-                        ).show()
+                        Toast
+                            .makeText(
+                                this@SettingsActivity,
+                                result.message,
+                                Toast.LENGTH_LONG,
+                            ).show()
                     }
                 }
             }
         }
 
-        btnSettingsLogin.setOnClickListener {
-            val intent = Intent(this, LoginActivity::class.java)
+        binding.btnSettingsLogin.setOnClickListener {
+            val intent =
+                Intent(this, LoginActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                }
             startActivity(intent)
+            finish()
         }
 
-        btnSettingsLogout.setOnClickListener {
+        binding.btnSettingsLogout.setOnClickListener {
             TvDialogHelper.showConfirmDialog(
                 context = this,
                 icon = "🚪",
-                title = "خروج از حساب کاربری",
-                message = "آیا مطمئن هستید که می‌خواهید از حساب «${sessionManager.username}» خارج شوید؟ اطلاعات کانال‌ها و سشن پاک خواهد شد.",
-                confirmText = "تأیید و خروج",
-                confirmTextColor = getColor(R.color.accent_live)
+                title = getString(R.string.settings_logout_title),
+                message = getString(R.string.settings_logout_message, sessionManager.username),
+                confirmText = getString(R.string.action_confirm_exit),
+                confirmTextColor = getColor(R.color.accent_live),
             ) {
                 lifecycleScope.launch {
                     sessionManager.clearSession()
                     TvChannelSyncScheduler.clearOnLogout(this@SettingsActivity)
-                    val db = (application as IptvApplication).database
                     withContext(Dispatchers.IO) {
-                        db.clearAllTables()
+                        watchProgressManager.clearAll()
+                        database.clearAllTables()
                     }
-                    val intent = Intent(this@SettingsActivity, LoginActivity::class.java).apply {
-                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
-                    }
+                    val intent =
+                        Intent(this@SettingsActivity, LoginActivity::class.java).apply {
+                            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                        }
                     startActivity(intent)
                     finish()
                 }
             }
         }
 
-        btnSettingsRefresh.requestFocus()
+        binding.btnSettingsRefresh.requestFocus()
     }
 
-    private fun populateInfo() {
-        tvSettingsUser.text = "نام کاربری: ${sessionManager.username}"
-        tvSettingsServer.text = "آدرس سرور: ${sessionManager.serverUrl}"
-        tvSettingsExp.text = "تاریخ انقضا: ${sessionManager.expirationDate.ifEmpty { "نامحدود" }}"
-        tvSettingsConnections.text = "حداکثر اتصال همزمان: ${sessionManager.maxConnections}"
-        tvSettingsMac.text = "MAC: ${sessionManager.getDeviceMacAddress(this)}"
-        tvSettingsVersion.text = "نسخه فعلی: ${updateManager.currentVersionName()}"
+    @OptIn(ExperimentalCoilApi::class)
+    private fun clearCoilDiskCache() {
+        container.imageLoader.diskCache?.clear()
+    }
+
+    private suspend fun populateInfo() {
+        val mac =
+            withContext(Dispatchers.IO) {
+                sessionManager.getDeviceMacAddress(this@SettingsActivity)
+            }
+        val expValue =
+            sessionManager.expirationDate.ifEmpty {
+                getString(R.string.settings_exp_unlimited)
+            }
+        binding.tvSettingsUser.text = getString(R.string.settings_user_format, sessionManager.username)
+        binding.tvSettingsServer.text = getString(R.string.settings_server_format, sessionManager.serverUrl)
+        binding.tvSettingsExp.text = getString(R.string.settings_exp_format, expValue)
+        binding.tvSettingsConnections.text =
+            getString(R.string.settings_connections_format, sessionManager.maxConnections.toString())
+        binding.tvSettingsMac.text = getString(R.string.settings_mac_format, mac)
+        binding.tvSettingsVersion.text =
+            getString(R.string.settings_version_format, updateManager.currentVersionName())
     }
 }

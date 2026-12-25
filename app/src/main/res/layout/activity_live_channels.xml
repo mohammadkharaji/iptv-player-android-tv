@@ -6,9 +6,12 @@
     android:layout_height="match_parent"
     android:background="@color/bg_dark"
     android:baselineAligned="false"
+    android:clipChildren="false"
+    android:clipToPadding="false"
     android:layoutDirection="rtl"
     android:orientation="horizontal"
-    android:padding="16dp">
+    android:paddingHorizontal="32dp"
+    android:paddingVertical="24dp">
 
     <!-- Column 1 (Right in RTL): Categories (22%) -->
     <LinearLayout
@@ -16,6 +19,8 @@
         android:layout_height="match_parent"
         android:layout_weight="22"
         android:background="@drawable/bg_pane_panel"
+        android:clipChildren="false"
+        android:clipToPadding="false"
         android:orientation="vertical"
         android:padding="12dp">
 
@@ -31,7 +36,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="دسته‌بندی‌ها"
+                android:text="@string/categories_title"
                 android:textAlignment="viewStart"
                 android:textColor="@color/text_primary"
                 android:textSize="16sp"
@@ -43,7 +48,7 @@
                 android:layout_height="wrap_content"
                 android:background="@drawable/bg_category_pill"
                 android:textColor="@color/text_secondary"
-                android:textSize="11sp"
+                android:textSize="12sp"
                 tools:text="۱۲۳ دسته" />
         </LinearLayout>
 
@@ -51,8 +56,10 @@
             android:id="@+id/rvCategories"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
+            android:clipChildren="false"
             android:clipToPadding="false"
-            android:descendantFocusability="afterDescendants" />
+            android:descendantFocusability="afterDescendants"
+            android:padding="4dp" />
     </LinearLayout>
 
     <!-- Column 2 (Center): Channels List (43%) -->
@@ -62,6 +69,8 @@
         android:layout_marginStart="12dp"
         android:layout_weight="43"
         android:background="@drawable/bg_pane_panel"
+        android:clipChildren="false"
+        android:clipToPadding="false"
         android:orientation="vertical"
         android:padding="12dp">
 
@@ -80,7 +89,7 @@
                 android:layout_weight="1"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="همه شبکه‌ها"
+                android:text="@string/live_all_channels"
                 android:textAlignment="viewStart"
                 android:textColor="@color/text_primary"
                 android:textSize="16sp"
@@ -92,7 +101,7 @@
                 android:layout_height="wrap_content"
                 android:background="@drawable/bg_category_pill"
                 android:textColor="@color/text_secondary"
-                android:textSize="11sp"
+                android:textSize="12sp"
                 android:visibility="gone"
                 tools:text="۷۸۴۱ شبکه"
                 tools:visibility="visible" />
@@ -100,14 +109,18 @@
 
         <FrameLayout
             android:layout_width="match_parent"
-            android:layout_height="match_parent">
+            android:layout_height="match_parent"
+            android:clipChildren="false"
+            android:clipToPadding="false">
 
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/rvChannels"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
+                android:clipChildren="false"
                 android:clipToPadding="false"
-                android:descendantFocusability="afterDescendants" />
+                android:descendantFocusability="afterDescendants"
+                android:padding="4dp" />
 
             <!-- Skeleton Loader for Channel Rows -->
             <LinearLayout
@@ -137,6 +150,8 @@
         android:layout_marginStart="12dp"
         android:layout_weight="35"
         android:background="@drawable/bg_pane_panel"
+        android:clipChildren="false"
+        android:clipToPadding="false"
         android:orientation="vertical"
         android:padding="14dp">
 
@@ -182,9 +197,9 @@
                         android:background="@drawable/bg_live_pill"
                         android:paddingHorizontal="7dp"
                         android:paddingVertical="2dp"
-                        android:text="زنده"
+                        android:text="@string/live_badge"
                         android:textColor="@android:color/white"
-                        android:textSize="10sp"
+                        android:textSize="12sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -202,12 +217,15 @@
                         tools:text="شبکه سه HD" />
 
                     <TextView
+                        android:id="@+id/tvMiniPlayerQualityBadge"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:background="@drawable/bg_category_pill"
-                        android:text="FHD"
                         android:textColor="@color/text_primary"
-                        android:textSize="10sp" />
+                        android:textSize="12sp"
+                        android:visibility="gone"
+                        tools:text="FHD"
+                        tools:visibility="visible" />
                 </LinearLayout>
 
                 <!-- Loading Spinner -->
@@ -228,9 +246,9 @@
                     android:background="#800B0D12"
                     android:gravity="center"
                     android:paddingVertical="4dp"
-                    android:text="برای تمام‌صفحه دوبار OK بزنید"
+                    android:text="@string/live_mini_player_hint"
                     android:textColor="@color/text_secondary"
-                    android:textSize="10sp" />
+                    android:textSize="12sp" />
             </FrameLayout>
         </androidx.constraintlayout.widget.ConstraintLayout>
 
@@ -246,7 +264,7 @@
                 android:id="@+id/ivDetailLogo"
                 android:layout_width="42dp"
                 android:layout_height="42dp"
-                android:contentDescription="لوگوی شبکه"
+                android:contentDescription="@string/cd_channel_logo"
                 android:scaleType="fitCenter" />
 
             <LinearLayout
@@ -290,10 +308,10 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="برنامه در حال پخش"
+            android:text="@string/live_epg_now_playing_label"
             android:textAlignment="viewStart"
             android:textColor="@color/text_muted"
-            android:textSize="11sp" />
+            android:textSize="12sp" />
 
         <TextView
             android:id="@+id/tvEpgProgramTitle"
@@ -315,7 +333,7 @@
             android:layout_marginTop="2dp"
             android:textAlignment="viewStart"
             android:textColor="@color/text_secondary"
-            android:textSize="11sp"
+            android:textSize="12sp"
             tools:text="۱۵:۰۰ - ۱۶:۳۰" />
 
         <TextView
@@ -337,6 +355,8 @@
             android:layout_width="match_parent"
             android:layout_height="44dp"
             android:layout_marginTop="10dp"
+            android:clipChildren="false"
+            android:clipToPadding="false"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -347,7 +367,7 @@
                 android:layout_weight="1"
                 android:background="@drawable/bg_tv_button"
                 android:focusable="true"
-                android:text="پخش تمام‌صفحه"
+                android:text="@string/live_watch_fullscreen"
                 android:textColor="@color/bg_dark"
                 android:textSize="14sp"
                 android:textStyle="bold"
@@ -359,7 +379,7 @@
                 android:layout_height="match_parent"
                 android:layout_marginStart="8dp"
                 android:background="@drawable/bg_tv_action_btn"
-                android:contentDescription="علاقه‌مندی"
+                android:contentDescription="@string/cd_favorite"
                 android:focusable="true"
                 android:padding="10dp"
                 android:src="@drawable/ic_favorite_border" />

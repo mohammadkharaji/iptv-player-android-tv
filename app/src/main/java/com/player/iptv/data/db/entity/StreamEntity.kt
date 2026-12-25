@@ -2,18 +2,18 @@ package com.player.iptv.data.db.entity
 
 import androidx.room.Entity
 import androidx.room.Index
-import androidx.room.PrimaryKey
 
 @Entity(
     tableName = "streams",
+    primaryKeys = ["streamId", "streamType"],
     indices = [
-        Index(value = ["categoryId"]),
-        Index(value = ["streamType"]),
-        Index(value = ["name"])
-    ]
+        Index(value = ["streamType", "categoryId"]),
+        Index(value = ["streamType", "isFavorite"]),
+        Index(value = ["streamType", "addedTime", "streamId"]),
+        Index(value = ["streamType", "ratingScore", "streamId"]),
+    ],
 )
 data class StreamEntity(
-    @PrimaryKey
     val streamId: Int,
     val num: Int = 0,
     val name: String,
@@ -26,5 +26,8 @@ data class StreamEntity(
     val rating: String? = null,
     val addedTime: Long = System.currentTimeMillis(),
     val isFavorite: Boolean = false,
-    val streamUrl: String? = null
+    val streamUrl: String? = null,
+    val syncGeneration: Long = 0L,
+    val ratingScore: Double = 0.0,
+    val isIranianPriority: Boolean = false,
 )

@@ -5,6 +5,7 @@
     android:layout_height="match_parent"
     android:background="@color/bg_dark"
     android:baselineAligned="false"
+    android:layoutDirection="rtl"
     android:orientation="horizontal"
     android:padding="48dp">
 
@@ -21,7 +22,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="IPTV PLAYER"
+            android:text="@string/brand_iptv_player"
             android:textColor="@color/accent_primary"
             android:textSize="38sp"
             android:textStyle="bold" />
@@ -30,7 +31,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:text="پخش‌کننده حرفه‌ای شبکه‌های زنده، فیلم و سریال برای تلویزیون"
+            android:text="@string/login_tagline"
             android:textColor="@color/text_secondary"
             android:textSize="16sp" />
 
@@ -46,7 +47,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="شناسه دستگاه (MAC Address):"
+                android:text="@string/login_mac_label"
                 android:textColor="@color/text_muted"
                 android:textSize="14sp" />
 
@@ -55,8 +56,10 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
-                android:text="00:1A:79:00:00:00"
+                android:text="@string/default_mac_placeholder"
+                android:textAlignment="viewStart"
                 android:textColor="@color/accent_gold"
+                android:textDirection="ltr"
                 android:textSize="20sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -75,7 +78,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="ورود با اکانت Xtream Codes"
+            android:text="@string/login_title"
             android:textColor="@color/text_primary"
             android:textSize="22sp"
             android:textStyle="bold" />
@@ -88,13 +91,27 @@
             android:layout_marginTop="24dp"
             android:background="@drawable/bg_input_field"
             android:focusable="true"
-            android:hint="آدرس سرور (مثال: http://example.com:8080)"
+            android:gravity="center_vertical|start"
+            android:hint="@string/server_url"
             android:imeOptions="actionNext"
             android:inputType="textUri"
             android:paddingHorizontal="16dp"
             android:textColor="@color/text_primary"
             android:textColorHint="@color/text_muted"
+            android:textDirection="ltr"
             android:textSize="15sp" />
+
+        <!-- Non-blocking Cleartext HTTP Notice -->
+        <TextView
+            android:id="@+id/tvHttpNotice"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="@string/login_http_notice"
+            android:textAlignment="viewStart"
+            android:textColor="@color/accent_gold"
+            android:textSize="12sp"
+            android:visibility="gone" />
 
         <!-- Username -->
         <EditText
@@ -104,12 +121,14 @@
             android:layout_marginTop="16dp"
             android:background="@drawable/bg_input_field"
             android:focusable="true"
-            android:hint="نام کاربری (Username)"
+            android:gravity="center_vertical|start"
+            android:hint="@string/username"
             android:imeOptions="actionNext"
             android:inputType="text"
             android:paddingHorizontal="16dp"
             android:textColor="@color/text_primary"
             android:textColorHint="@color/text_muted"
+            android:textDirection="ltr"
             android:textSize="15sp" />
 
         <!-- Password -->
@@ -120,12 +139,14 @@
             android:layout_marginTop="16dp"
             android:background="@drawable/bg_input_field"
             android:focusable="true"
-            android:hint="رمز عبور (Password)"
+            android:gravity="center_vertical|start"
+            android:hint="@string/password"
             android:imeOptions="actionDone"
             android:inputType="textPassword"
             android:paddingHorizontal="16dp"
             android:textColor="@color/text_primary"
             android:textColorHint="@color/text_muted"
+            android:textDirection="ltr"
             android:textSize="15sp" />
 
         <!-- Status / Error text -->
@@ -156,7 +177,7 @@
             android:layout_marginTop="20dp"
             android:background="@drawable/bg_tv_button"
             android:focusable="true"
-            android:text="اتصال و همگام‌سازی"
+            android:text="@string/btn_login"
             android:textColor="@color/bg_dark"
             android:textSize="17sp"
             android:textStyle="bold" />

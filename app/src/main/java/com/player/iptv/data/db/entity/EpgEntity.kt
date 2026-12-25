@@ -9,8 +9,9 @@ import androidx.room.PrimaryKey
     indices = [
         Index(value = ["channelId"]),
         Index(value = ["startTime"]),
-        Index(value = ["endTime"])
-    ]
+        Index(value = ["endTime"]),
+        Index(value = ["channelId", "startTime", "endTime"], unique = true),
+    ],
 )
 data class EpgEntity(
     @PrimaryKey(autoGenerate = true)
@@ -21,5 +22,5 @@ data class EpgEntity(
     val startTime: Long, // epoch seconds or millis
     val endTime: Long,
     val startFormatted: String? = null,
-    val endFormatted: String? = null
+    val endFormatted: String? = null,
 )

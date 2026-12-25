@@ -30,6 +30,13 @@
             </item>
         </layer-list>
     </item>
+    <item android:state_pressed="true">
+        <shape android:shape="rectangle">
+            <corners android:radius="16dp" />
+            <stroke android:width="2dp" android:color="#CCFFFFFF" />
+            <solid android:color="#14FFFFFF" />
+        </shape>
+    </item>
     <item>
         <shape android:shape="rectangle">
             <corners android:radius="16dp" />

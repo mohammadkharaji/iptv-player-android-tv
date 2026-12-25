@@ -1,268 +1,490 @@
 package com.player.iptv.data.repository
 
+import android.content.Context
 import android.util.Log
 import androidx.room.withTransaction
 import com.google.gson.Gson
-import com.google.gson.reflect.TypeToken
+import com.google.gson.JsonParseException
+import com.google.gson.Strictness
+import com.google.gson.stream.JsonReader
+import com.google.gson.stream.JsonToken
 import com.player.iptv.BuildConfig
+import com.player.iptv.R
 import com.player.iptv.core.constants.AppConstants
 import com.player.iptv.core.session.SessionManager
 import com.player.iptv.data.api.ApiClient
+import com.player.iptv.data.api.EpisodesMapTypeAdapter
+import com.player.iptv.data.api.SeasonsListTypeAdapter
+import com.player.iptv.data.api.XtreamGson
 import com.player.iptv.data.db.AppDatabase
+import com.player.iptv.data.db.FtsQueryHelper
 import com.player.iptv.data.db.entity.CategoryEntity
 import com.player.iptv.data.db.entity.EpgEntity
 import com.player.iptv.data.db.entity.StreamEntity
 import com.player.iptv.data.model.CatchUpEpgResponse
 import com.player.iptv.data.model.CategoryModel
 import com.player.iptv.data.model.LiveStreamModel
-import com.player.iptv.data.model.SeriesModel
-import com.player.iptv.data.model.VodModel
-import com.player.iptv.data.model.SeriesInfoResponse
-import com.player.iptv.data.model.SeasonModel
-import com.player.iptv.data.model.EpisodeModel
 import com.player.iptv.data.model.SeriesDetailInfo
+import com.player.iptv.data.model.SeriesInfoResponse
+import com.player.iptv.data.model.SeriesModel
+import com.player.iptv.data.model.VodDetailInfo
+import com.player.iptv.data.model.VodInfoResponse
+import com.player.iptv.data.model.VodModel
+import com.player.iptv.data.model.VodMovieData
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
+import okhttp3.ResponseBody
+import retrofit2.Response
+import java.io.BufferedReader
+import java.io.IOException
+import java.io.InputStreamReader
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 sealed class SyncProgress {
     object Idle : SyncProgress()
-    data class Progress(val step: String, val percentage: Int) : SyncProgress()
+
+    data class Progress(
+        val step: String,
+        val percentage: Int,
+    ) : SyncProgress()
+
     object Completed : SyncProgress()
-    data class Failed(val error: String) : SyncProgress()
+
+    data class Failed(
+        val error: String,
+    ) : SyncProgress()
 }
 
 class IptvRepository(
     private val database: AppDatabase,
     private val sessionManager: SessionManager,
-    private val gson: Gson = Gson()
+    private val gson: Gson = XtreamGson.gson,
+    private val clockMs: () -> Long = { System.currentTimeMillis() },
+    private val context: Context? = null,
 ) {
-
     private val categoryDao = database.categoryDao()
     private val streamDao = database.streamDao()
     private val epgDao = database.epgDao()
+    private val epgLastFetchMs = ConcurrentHashMap<String, Long>()
 
     // Flow getters for UI
-    fun getLiveCategories(): Flow<List<CategoryEntity>> =
-        categoryDao.getCategoriesByType(AppConstants.TYPE_LIVE)
+    fun getLiveCategories(): Flow<List<CategoryEntity>> = categoryDao.getCategoriesByType(AppConstants.TYPE_LIVE)
 
-    fun getVodCategories(): Flow<List<CategoryEntity>> =
-        categoryDao.getCategoriesByType(AppConstants.TYPE_MOVIE)
+    fun getVodCategories(): Flow<List<CategoryEntity>> = categoryDao.getCategoriesByType(AppConstants.TYPE_MOVIE)
 
-    fun getSeriesCategories(): Flow<List<CategoryEntity>> =
-        categoryDao.getCategoriesByType(AppConstants.TYPE_SERIES)
+    fun getSeriesCategories(): Flow<List<CategoryEntity>> = categoryDao.getCategoriesByType(AppConstants.TYPE_SERIES)
 
-    fun getStreamsByCategory(categoryId: String): Flow<List<StreamEntity>> =
-        streamDao.getStreamsByCategory(categoryId)
+    fun getStreamsByCategory(
+        categoryId: String,
+        streamType: String,
+    ): Flow<List<StreamEntity>> = streamDao.getStreamsByCategory(categoryId, streamType)
 
-    fun getFavoriteStreams(): Flow<List<StreamEntity>> =
-        streamDao.getFavoriteStreams()
+    fun getFavoriteStreams(): Flow<List<StreamEntity>> = streamDao.getFavoriteStreams()
 
-    fun searchStreams(query: String): Flow<List<StreamEntity>> =
-        streamDao.searchStreams(query)
-
-    suspend fun toggleFavorite(streamId: Int, isFavorite: Boolean) {
-        streamDao.setFavorite(streamId, isFavorite)
+    fun searchStreams(
+        query: String,
+        streamType: String,
+    ): Flow<List<StreamEntity>> {
+        val ftsQuery = FtsQueryHelper.toFtsPrefixQuery(query) ?: return flowOf(emptyList())
+        return streamDao.searchStreamsFts(streamType, ftsQuery)
     }
 
-    suspend fun getStreamById(streamId: Int): StreamEntity? =
-        streamDao.getStreamById(streamId)
+    suspend fun toggleFavorite(
+        streamId: Int,
+        streamType: String,
+        isFavorite: Boolean,
+    ) {
+        streamDao.setFavorite(streamId, streamType, isFavorite)
+    }
 
-    fun getLatestStream(type: String): Flow<StreamEntity?> =
-        streamDao.getLatestStreamByType(type)
+    suspend fun getStreamById(
+        streamId: Int,
+        streamType: String,
+    ): StreamEntity? = streamDao.getStreamById(streamId, streamType)
 
-    fun getFeaturedLiveStream(): Flow<StreamEntity?> =
-        streamDao.getFeaturedLiveStream()
+    fun getLatestStream(type: String): Flow<StreamEntity?> = streamDao.getLatestStreamByType(type)
 
-    fun getUpcomingEpg(channelId: String): Flow<List<EpgEntity>> =
-        epgDao.getUpcomingEpg(channelId, System.currentTimeMillis() / 1000)
+    fun getFeaturedLiveStream(): Flow<StreamEntity?> = streamDao.getFeaturedLiveStream()
 
-    suspend fun getCurrentEpg(channelId: String): EpgEntity? =
-        epgDao.getCurrentProgram(channelId, System.currentTimeMillis() / 1000)
+    fun getUpcomingEpg(channelId: String): Flow<List<EpgEntity>> = epgDao.getUpcomingEpg(channelId, clockMs() / 1000L)
+
+    suspend fun getCurrentEpg(channelId: String): EpgEntity? = epgDao.getCurrentProgram(channelId, clockMs() / 1000L)
 
     /**
-     * Perform full sync of categories and streams from Xtream Codes server.
+     * Perform atomic full sync of categories and streams from Xtream Codes server.
+     * Streams responses via JsonReader in 500-item batches and deletes stale rows only after
+     * all 6 endpoints succeed.
      */
-    suspend fun syncAll(onProgress: (SyncProgress) -> Unit) = withContext(Dispatchers.IO) {
-        try {
-            val serverUrl = sessionManager.serverUrl
-            val username = sessionManager.username
-            val password = sessionManager.password
+    fun syncAll(): Flow<SyncProgress> =
+        flow {
+            try {
+                sessionManager.ensureLoaded()
+                val serverUrl = sessionManager.serverUrl
+                val username = sessionManager.username
+                val password = sessionManager.password
 
-            val api = ApiClient.getApiService(serverUrl)
-            val savedFavoriteIds = streamDao.getAllFavoriteStreamIds().toHashSet()
-
-            // 1. Sync Live Categories
-            onProgress(SyncProgress.Progress("دریافت دسته‌بندی شبکه‌ها...", 10))
-            val liveCatRes = api.getLiveCategories(username, password)
-            if (liveCatRes.isSuccessful && liveCatRes.body() != null) {
-                val type = object : TypeToken<List<CategoryModel>>() {}.type
-                val categories: List<CategoryModel> = gson.fromJson(liveCatRes.body(), type)
-                val entities = categories.map {
-                    CategoryEntity(
-                        categoryId = it.categoryId,
-                        categoryName = it.categoryName,
-                        type = AppConstants.TYPE_LIVE,
-                        parentId = it.parentId
+                val api = ApiClient.getApiService(serverUrl)
+                val maxExistingGen =
+                    maxOf(
+                        streamDao.getMaxSyncGeneration() ?: 0L,
+                        categoryDao.getMaxSyncGeneration() ?: 0L,
                     )
-                }
+                val currentGen = maxOf(clockMs(), maxExistingGen + 1L)
+
+                // 1. Sync Live Categories
+                val stepLiveCats =
+                    context?.getString(R.string.sync_step_live_categories)
+                        ?: "دریافت دسته‌بندی شبکه‌ها..."
+                emit(SyncProgress.Progress(stepLiveCats, 10))
+                streamJsonArrayInBatches(
+                    response = api.getLiveCategories(username, password),
+                    dtoClass = CategoryModel::class.java,
+                    mapItem = { model ->
+                        val catId = model.categoryId?.trim().orEmpty()
+                        val catName = model.categoryName?.trim().orEmpty()
+                        if (catId.isEmpty() || catName.isEmpty()) {
+                            null
+                        } else {
+                            CategoryEntity(
+                                categoryId = catId,
+                                categoryName = catName,
+                                type = AppConstants.TYPE_LIVE,
+                                parentId = model.parentId,
+                                syncGeneration = currentGen,
+                                isIranianPriority = computeCategoryIranianPriority(catName),
+                            )
+                        }
+                    },
+                    onBatch = { batch -> categoryDao.upsertCategories(batch) },
+                )
+
+                // 2. Sync Live Streams
+                val stepLiveStreams =
+                    context?.getString(R.string.sync_step_live_streams)
+                        ?: "دریافت لیست شبکه‌های زنده..."
+                emit(SyncProgress.Progress(stepLiveStreams, 30))
+                streamJsonArrayInBatches(
+                    response = api.getLiveStreams(username, password),
+                    dtoClass = LiveStreamModel::class.java,
+                    mapItem = { model ->
+                        if (model.streamId <= 0) {
+                            null
+                        } else {
+                            val safeName =
+                                model.name?.trim().orEmpty().ifEmpty {
+                                    context?.getString(R.string.sync_default_channel_name, model.streamId)
+                                        ?: "کانال ${model.streamId}"
+                                }
+                            StreamEntity(
+                                streamId = model.streamId,
+                                num = model.num,
+                                name = safeName,
+                                streamType = AppConstants.TYPE_LIVE,
+                                streamIcon = model.streamIcon,
+                                epgChannelId = model.epgChannelId,
+                                categoryId = model.categoryId?.trim().orEmpty(),
+                                customSid = model.customSid,
+                                containerExtension = "ts",
+                                addedTime = model.added?.toLongOrNull() ?: clockMs(),
+                                isFavorite = false,
+                                streamUrl = "",
+                                syncGeneration = currentGen,
+                                ratingScore = 0.0,
+                                isIranianPriority = computeStreamIranianPriority(safeName),
+                            )
+                        }
+                    },
+                    onBatch = { batch -> streamDao.upsertStreamBatch(AppConstants.TYPE_LIVE, batch) },
+                )
+
+                // 3. Sync VOD Categories & Streams
+                val stepVodCats =
+                    context?.getString(R.string.sync_step_vod_categories)
+                        ?: "دریافت فیلم‌ها..."
+                emit(SyncProgress.Progress(stepVodCats, 55))
+                streamJsonArrayInBatches(
+                    response = api.getVodCategories(username, password),
+                    dtoClass = CategoryModel::class.java,
+                    mapItem = { model ->
+                        val catId = model.categoryId?.trim().orEmpty()
+                        val catName = model.categoryName?.trim().orEmpty()
+                        if (catId.isEmpty() || catName.isEmpty()) {
+                            null
+                        } else {
+                            CategoryEntity(
+                                categoryId = catId,
+                                categoryName = catName,
+                                type = AppConstants.TYPE_MOVIE,
+                                parentId = model.parentId,
+                                syncGeneration = currentGen,
+                                isIranianPriority = computeCategoryIranianPriority(catName),
+                            )
+                        }
+                    },
+                    onBatch = { batch -> categoryDao.upsertCategories(batch) },
+                )
+
+                val stepVodStreams =
+                    context?.getString(R.string.sync_step_vod_streams)
+                        ?: "دریافت لیست فیلم‌ها..."
+                emit(SyncProgress.Progress(stepVodStreams, 70))
+                streamJsonArrayInBatches(
+                    response = api.getVodStreams(username, password),
+                    dtoClass = VodModel::class.java,
+                    mapItem = { model ->
+                        if (model.streamId <= 0) {
+                            null
+                        } else {
+                            val safeName =
+                                model.name?.trim().orEmpty().ifEmpty {
+                                    context?.getString(R.string.sync_default_movie_name, model.streamId)
+                                        ?: "فیلم ${model.streamId}"
+                                }
+                            StreamEntity(
+                                streamId = model.streamId,
+                                num = model.num,
+                                name = safeName,
+                                streamType = AppConstants.TYPE_MOVIE,
+                                streamIcon = model.streamIcon,
+                                categoryId = model.categoryId?.trim().orEmpty(),
+                                containerExtension = model.containerExtension?.takeIf { it.isNotBlank() } ?: "mp4",
+                                rating = model.rating,
+                                addedTime = model.added?.toLongOrNull() ?: model.streamId.toLong(),
+                                isFavorite = false,
+                                streamUrl = "",
+                                syncGeneration = currentGen,
+                                ratingScore = computeRatingScore(model.rating, model.rating5Based),
+                                isIranianPriority = computeStreamIranianPriority(safeName),
+                            )
+                        }
+                    },
+                    onBatch = { batch -> streamDao.upsertStreamBatch(AppConstants.TYPE_MOVIE, batch) },
+                )
+
+                // 4. Sync Series Categories & Series
+                val stepSeriesCats =
+                    context?.getString(R.string.sync_step_series_categories)
+                        ?: "دریافت سریال‌ها..."
+                emit(SyncProgress.Progress(stepSeriesCats, 85))
+                streamJsonArrayInBatches(
+                    response = api.getSeriesCategories(username, password),
+                    dtoClass = CategoryModel::class.java,
+                    mapItem = { model ->
+                        val catId = model.categoryId?.trim().orEmpty()
+                        val catName = model.categoryName?.trim().orEmpty()
+                        if (catId.isEmpty() || catName.isEmpty()) {
+                            null
+                        } else {
+                            CategoryEntity(
+                                categoryId = catId,
+                                categoryName = catName,
+                                type = AppConstants.TYPE_SERIES,
+                                parentId = model.parentId,
+                                syncGeneration = currentGen,
+                                isIranianPriority = computeCategoryIranianPriority(catName),
+                            )
+                        }
+                    },
+                    onBatch = { batch -> categoryDao.upsertCategories(batch) },
+                )
+
+                val stepSeriesStreams =
+                    context?.getString(R.string.sync_step_series_streams)
+                        ?: "دریافت لیست سریال‌ها..."
+                emit(SyncProgress.Progress(stepSeriesStreams, 95))
+                streamJsonArrayInBatches(
+                    response = api.getSeries(username, password),
+                    dtoClass = SeriesModel::class.java,
+                    mapItem = { model ->
+                        if (model.seriesId <= 0) {
+                            null
+                        } else {
+                            val safeName =
+                                model.name?.trim().orEmpty().ifEmpty {
+                                    context?.getString(R.string.sync_default_series_name, model.seriesId)
+                                        ?: "سریال ${model.seriesId}"
+                                }
+                            StreamEntity(
+                                streamId = model.seriesId,
+                                num = model.num,
+                                name = safeName,
+                                streamType = AppConstants.TYPE_SERIES,
+                                streamIcon = model.cover,
+                                categoryId = model.categoryId?.trim().orEmpty(),
+                                rating = model.rating,
+                                addedTime = model.lastModified?.toLongOrNull() ?: model.seriesId.toLong(),
+                                isFavorite = false,
+                                streamUrl = "",
+                                syncGeneration = currentGen,
+                                ratingScore = computeRatingScore(model.rating, model.rating5Based),
+                                isIranianPriority = computeStreamIranianPriority(safeName),
+                            )
+                        }
+                    },
+                    onBatch = { batch -> streamDao.upsertStreamBatch(AppConstants.TYPE_SERIES, batch) },
+                )
+
+                // 5. Commit stale deletions & EPG pruning atomically only after ALL endpoints succeed
+                val stepFinalizing =
+                    context?.getString(R.string.sync_step_finalizing)
+                        ?: "تکمیل اطلاعات..."
+                emit(SyncProgress.Progress(stepFinalizing, 98))
                 database.withTransaction {
-                    categoryDao.clearCategoriesByType(AppConstants.TYPE_LIVE)
-                    categoryDao.insertCategories(entities)
+                    streamDao.deleteStaleStreams(currentGen)
+                    categoryDao.deleteStaleCategories(currentGen)
+                    epgDao.pruneOldEpg(clockMs() / 1000L)
+                }
+                epgLastFetchMs.clear()
+
+                emit(SyncProgress.Progress(stepFinalizing, 100))
+                emit(SyncProgress.Completed)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val genericErr =
+                    context?.getString(R.string.sync_error_generic)
+                        ?: "خطا در همگام‌سازی اطلاعات"
+                emit(SyncProgress.Failed(e.localizedMessage ?: genericErr))
+            }
+        }.flowOn(Dispatchers.IO)
+
+    private suspend fun <T, E> streamJsonArrayInBatches(
+        response: Response<ResponseBody>,
+        dtoClass: Class<T>,
+        mapItem: (T) -> E?,
+        onBatch: suspend (List<E>) -> Unit,
+        batchSize: Int = SYNC_BATCH_SIZE,
+    ) {
+        if (!response.isSuccessful) {
+            response.errorBody()?.close()
+            val code = response.code()
+            val msg =
+                context?.getString(R.string.sync_error_http, code)
+                    ?: "خطای سرور (کد $code)"
+            throw IOException(msg)
+        }
+        val body =
+            response.body() ?: throw IOException(
+                context?.getString(R.string.sync_error_empty_body) ?: "پاسخ سرور خالی است",
+            )
+        val adapter = gson.getAdapter(dtoClass)
+
+        body.use { responseBody ->
+            JsonReader(BufferedReader(InputStreamReader(responseBody.byteStream(), Charsets.UTF_8))).use { reader ->
+                reader.setStrictness(Strictness.LENIENT)
+                when (val rootToken = reader.peek()) {
+                    JsonToken.NULL -> {
+                        reader.nextNull()
+                        return
+                    }
+                    JsonToken.BEGIN_ARRAY -> {
+                        val batch = ArrayList<E>(batchSize)
+                        reader.beginArray()
+                        while (reader.hasNext()) {
+                            if (reader.peek() == JsonToken.NULL) {
+                                reader.nextNull()
+                                continue
+                            }
+                            val item = adapter.read(reader)
+                            if (item != null) {
+                                mapItem(item)?.let { batch.add(it) }
+                            }
+                            if (batch.size >= batchSize) {
+                                onBatch(batch.toList())
+                                batch.clear()
+                            }
+                        }
+                        reader.endArray()
+                        if (batch.isNotEmpty()) {
+                            onBatch(batch.toList())
+                            batch.clear()
+                        }
+                    }
+                    else -> {
+                        val msg =
+                            context?.getString(
+                                R.string.sync_error_invalid_json,
+                                rootToken.toString(),
+                            ) ?: "فرمت نامعتبر پاسخ سرور ($rootToken)"
+                        throw JsonParseException(msg)
+                    }
                 }
             }
-
-            // 2. Sync Live Streams
-            onProgress(SyncProgress.Progress("دریافت لیست شبکه‌های زنده...", 30))
-            val liveStreamsRes = api.getLiveStreams(username, password)
-            if (liveStreamsRes.isSuccessful && liveStreamsRes.body() != null) {
-                val type = object : TypeToken<List<LiveStreamModel>>() {}.type
-                val streams: List<LiveStreamModel> = gson.fromJson(liveStreamsRes.body(), type)
-                val entities = streams.map {
-                    StreamEntity(
-                        streamId = it.streamId,
-                        num = it.num,
-                        name = it.name,
-                        streamType = AppConstants.TYPE_LIVE,
-                        streamIcon = it.streamIcon,
-                        epgChannelId = it.epgChannelId,
-                        categoryId = it.categoryId,
-                        customSid = it.customSid,
-                        containerExtension = "ts",
-                        isFavorite = savedFavoriteIds.contains(it.streamId),
-                        streamUrl = ""
-                    )
-                }
-                database.withTransaction {
-                    streamDao.clearStreamsByType(AppConstants.TYPE_LIVE)
-                    streamDao.insertStreams(entities)
-                }
-            }
-
-            // 3. Sync VOD Categories & Streams
-            onProgress(SyncProgress.Progress("دریافت فیلم‌ها...", 60))
-            val vodCatRes = api.getVodCategories(username, password)
-            if (vodCatRes.isSuccessful && vodCatRes.body() != null) {
-                val type = object : TypeToken<List<CategoryModel>>() {}.type
-                val categories: List<CategoryModel> = gson.fromJson(vodCatRes.body(), type)
-                val entities = categories.map {
-                    CategoryEntity(
-                        categoryId = it.categoryId,
-                        categoryName = it.categoryName,
-                        type = AppConstants.TYPE_MOVIE,
-                        parentId = it.parentId
-                    )
-                }
-                database.withTransaction {
-                    categoryDao.clearCategoriesByType(AppConstants.TYPE_MOVIE)
-                    categoryDao.insertCategories(entities)
-                }
-            }
-
-            val vodStreamsRes = api.getVodStreams(username, password)
-            if (vodStreamsRes.isSuccessful && vodStreamsRes.body() != null) {
-                val type = object : TypeToken<List<VodModel>>() {}.type
-                val vods: List<VodModel> = gson.fromJson(vodStreamsRes.body(), type)
-                val entities = vods.map {
-                    StreamEntity(
-                        streamId = it.streamId,
-                        num = it.num,
-                        name = it.name,
-                        streamType = AppConstants.TYPE_MOVIE,
-                        streamIcon = it.streamIcon,
-                        categoryId = it.categoryId,
-                        containerExtension = it.containerExtension ?: "mp4",
-                        rating = it.rating,
-                        addedTime = it.added?.toLongOrNull() ?: it.streamId.toLong(),
-                        isFavorite = savedFavoriteIds.contains(it.streamId),
-                        streamUrl = ""
-                    )
-                }
-                database.withTransaction {
-                    streamDao.clearStreamsByType(AppConstants.TYPE_MOVIE)
-                    streamDao.insertStreams(entities)
-                }
-            }
-
-            // 4. Sync Series Categories & Series
-            onProgress(SyncProgress.Progress("دریافت سریال‌ها...", 85))
-            val seriesCatRes = api.getSeriesCategories(username, password)
-            if (seriesCatRes.isSuccessful && seriesCatRes.body() != null) {
-                val type = object : TypeToken<List<CategoryModel>>() {}.type
-                val categories: List<CategoryModel> = gson.fromJson(seriesCatRes.body(), type)
-                val entities = categories.map {
-                    CategoryEntity(
-                        categoryId = it.categoryId,
-                        categoryName = it.categoryName,
-                        type = AppConstants.TYPE_SERIES,
-                        parentId = it.parentId
-                    )
-                }
-                database.withTransaction {
-                    categoryDao.clearCategoriesByType(AppConstants.TYPE_SERIES)
-                    categoryDao.insertCategories(entities)
-                }
-            }
-
-            val seriesRes = api.getSeries(username, password)
-            if (seriesRes.isSuccessful && seriesRes.body() != null) {
-                val type = object : TypeToken<List<SeriesModel>>() {}.type
-                val seriesList: List<SeriesModel> = gson.fromJson(seriesRes.body(), type)
-                val entities = seriesList.map {
-                    StreamEntity(
-                        streamId = it.seriesId,
-                        num = it.num,
-                        name = it.name,
-                        streamType = AppConstants.TYPE_SERIES,
-                        streamIcon = it.cover,
-                        categoryId = it.categoryId,
-                        rating = it.rating,
-                        addedTime = it.lastModified?.toLongOrNull() ?: it.seriesId.toLong(),
-                        isFavorite = savedFavoriteIds.contains(it.seriesId),
-                        streamUrl = ""
-                    )
-                }
-                database.withTransaction {
-                    streamDao.clearStreamsByType(AppConstants.TYPE_SERIES)
-                    streamDao.insertStreams(entities)
-                }
-            }
-
-            onProgress(SyncProgress.Progress("تکمیل اطلاعات...", 100))
-            onProgress(SyncProgress.Completed)
-
-        } catch (e: Exception) {
-            onProgress(SyncProgress.Failed(e.localizedMessage ?: "Sync error occurred"))
         }
     }
 
     /**
-     * Fetch channel EPG on-demand when user tunes into a channel.
+     * Fetch channel EPG on-demand when user tunes into a channel, with 30-min TTL cache,
+     * strict UTF-8 Base64 auto-decode, and local timezone formatting.
      */
-    suspend fun fetchChannelEpg(streamId: Int, epgChannelId: String) = withContext(Dispatchers.IO) {
+    suspend fun fetchChannelEpg(
+        streamId: Int,
+        epgChannelId: String,
+        forceRefresh: Boolean = false,
+    ) = withContext(Dispatchers.IO) {
+        if (streamId <= 0 || epgChannelId.isBlank()) return@withContext
+        val cacheKey = "${streamId}_$epgChannelId"
+        val nowMs = clockMs()
+        val lastFetch = epgLastFetchMs[cacheKey]
+        if (!forceRefresh && lastFetch != null && (nowMs - lastFetch) < EPG_TTL_MS) {
+            return@withContext
+        }
+
         try {
+            sessionManager.ensureLoaded()
             val api = ApiClient.getApiService(sessionManager.serverUrl)
             val response = api.getShortEpg(sessionManager.username, sessionManager.password, streamId)
 
-            if (response.isSuccessful && response.body() != null) {
-                val epgResponse = gson.fromJson(response.body(), CatchUpEpgResponse::class.java)
-                val listings = epgResponse.epgListings
+            if (response.isSuccessful) {
+                val body = response.body() ?: return@withContext
+                val epgResponse = gson.fromJson(body, CatchUpEpgResponse::class.java)
+                epgLastFetchMs[cacheKey] = nowMs
+                val listings = epgResponse?.epgListings
                 if (!listings.isNullOrEmpty()) {
-                    val entities = listings.map {
-                        EpgEntity(
-                            channelId = epgChannelId,
-                            title = it.title,
-                            description = it.description,
-                            startTime = it.startTimestamp,
-                            endTime = it.stopTimestamp,
-                            startFormatted = it.start,
-                            endFormatted = it.end
-                        )
+                    val entities =
+                        listings.mapNotNull { listing ->
+                            val startSec = EpgUtils.normalizeEpochSeconds(listing.startTimestamp, listing.start)
+                            val endSec = EpgUtils.normalizeEpochSeconds(listing.stopTimestamp, listing.end)
+                            if (startSec <= 0L && endSec <= 0L) return@mapNotNull null
+
+                            val defaultTitle =
+                                context?.getString(R.string.epg_default_program_title)
+                                    ?: "برنامه"
+                            val decodedTitle =
+                                EpgUtils
+                                    .decodeBase64IfValid(listing.title)
+                                    .ifBlank { defaultTitle }
+                            val decodedDesc =
+                                listing.description
+                                    ?.let { EpgUtils.decodeBase64IfValid(it) }
+                                    ?.takeIf { it.isNotBlank() }
+
+                            EpgEntity(
+                                channelId = epgChannelId,
+                                title = decodedTitle,
+                                description = decodedDesc,
+                                startTime = startSec,
+                                endTime = endSec,
+                                startFormatted = EpgUtils.formatLocalTime(startSec, listing.start),
+                                endFormatted = EpgUtils.formatLocalTime(endSec, listing.end),
+                            )
+                        }
+                    if (entities.isNotEmpty()) {
+                        epgDao.pruneOldEpg(nowMs / 1000L)
+                        epgDao.insertEpgList(entities)
                     }
-                    epgDao.pruneOldEpg(System.currentTimeMillis() / 1000)
-                    epgDao.insertEpgList(entities)
                 }
+            } else {
+                response.errorBody()?.close()
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             // EPG fetch is non-fatal
         }
@@ -271,74 +493,120 @@ class IptvRepository(
     /**
      * Fetch full series seasons and episodes.
      */
-    suspend fun fetchSeriesDetails(seriesId: Int): SeriesInfoResponse? = withContext(Dispatchers.IO) {
-        try {
-            val api = ApiClient.getApiService(sessionManager.serverUrl)
-            val response = api.getSeriesInfo(sessionManager.username, sessionManager.password, seriesId)
-            if (response.isSuccessful && response.body() != null) {
-                val json = response.body()!!.asJsonObject
-                val seasonsList = mutableListOf<SeasonModel>()
-                if (json.has("seasons") && json.get("seasons").isJsonArray) {
-                    val seasonsType = object : TypeToken<List<SeasonModel>>() {}.type
-                    val parsed: List<SeasonModel> = gson.fromJson(json.get("seasons"), seasonsType)
-                    seasonsList.addAll(parsed)
-                }
-
-                var seriesInfo: SeriesDetailInfo? = null
-                if (json.has("info") && json.get("info").isJsonObject) {
-                    seriesInfo = gson.fromJson(json.get("info"), SeriesDetailInfo::class.java)
-                }
-
-                val episodesMap = mutableMapOf<String, List<EpisodeModel>>()
-                if (json.has("episodes") && json.get("episodes").isJsonObject) {
-                    val epObj = json.getAsJsonObject("episodes")
-                    for (key in epObj.keySet()) {
-                        val elem = epObj.get(key)
-                        if (elem != null && elem.isJsonArray) {
-                            val epListType = object : TypeToken<List<EpisodeModel>>() {}.type
-                            val epList: List<EpisodeModel> = gson.fromJson(elem, epListType)
-                            episodesMap[key] = epList
+    suspend fun fetchSeriesDetails(seriesId: Int): SeriesInfoResponse? =
+        withContext(Dispatchers.IO) {
+            try {
+                sessionManager.ensureLoaded()
+                val api = ApiClient.getApiService(sessionManager.serverUrl)
+                val response = api.getSeriesInfo(sessionManager.username, sessionManager.password, seriesId)
+                val body = response.body()
+                if (response.isSuccessful && body != null && body.isJsonObject) {
+                    val json = body.asJsonObject
+                    val seasonsList =
+                        if (json.has("seasons")) {
+                            SeasonsListTypeAdapter().fromJsonTree(json.get("seasons")).orEmpty()
+                        } else {
+                            emptyList()
                         }
-                    }
-                }
 
-                return@withContext SeriesInfoResponse(
-                    seasons = seasonsList,
-                    info = seriesInfo,
-                    episodes = episodesMap
-                )
+                    val seriesInfo =
+                        if (json.has("info") && json.get("info").isJsonObject) {
+                            gson.fromJson(json.get("info"), SeriesDetailInfo::class.java)
+                        } else {
+                            null
+                        }
+
+                    val episodesMap =
+                        if (json.has("episodes")) {
+                            EpisodesMapTypeAdapter().fromJsonTree(json.get("episodes")).orEmpty()
+                        } else {
+                            emptyMap()
+                        }
+
+                    return@withContext SeriesInfoResponse(
+                        seasons = seasonsList,
+                        info = seriesInfo,
+                        episodes = episodesMap,
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (BuildConfig.DEBUG) Log.e("IptvRepository", "Failed to fetch series details for $seriesId", e)
             }
-        } catch (e: Exception) {
-            if (BuildConfig.DEBUG) Log.e("IptvRepository", "Failed to fetch series details for $seriesId", e)
+            return@withContext null
         }
-        return@withContext null
-    }
 
     /**
      * Fetch VOD movie details & plot info.
      */
-    suspend fun fetchVodDetails(vodId: Int): com.player.iptv.data.model.VodInfoResponse? = withContext(Dispatchers.IO) {
-        try {
-            val api = ApiClient.getApiService(sessionManager.serverUrl)
-            val response = api.getVodInfo(sessionManager.username, sessionManager.password, vodId)
-            if (response.isSuccessful && response.body() != null) {
-                val json = response.body()!!.asJsonObject
-                var vodInfo: com.player.iptv.data.model.VodDetailInfo? = null
-                if (json.has("info") && json.get("info").isJsonObject) {
-                    vodInfo = gson.fromJson(json.get("info"), com.player.iptv.data.model.VodDetailInfo::class.java)
+    suspend fun fetchVodDetails(vodId: Int): VodInfoResponse? =
+        withContext(Dispatchers.IO) {
+            try {
+                sessionManager.ensureLoaded()
+                val api = ApiClient.getApiService(sessionManager.serverUrl)
+                val response = api.getVodInfo(sessionManager.username, sessionManager.password, vodId)
+                val body = response.body()
+                if (response.isSuccessful && body != null && body.isJsonObject) {
+                    val json = body.asJsonObject
+                    val vodInfo =
+                        if (json.has("info") && json.get("info").isJsonObject) {
+                            gson.fromJson(json.get("info"), VodDetailInfo::class.java)
+                        } else {
+                            null
+                        }
+                    val movieData =
+                        if (json.has("movie_data") && json.get("movie_data").isJsonObject) {
+                            gson.fromJson(json.get("movie_data"), VodMovieData::class.java)
+                        } else {
+                            null
+                        }
+                    return@withContext VodInfoResponse(
+                        info = vodInfo,
+                        movieData = movieData,
+                    )
                 }
-                var movieData: com.player.iptv.data.model.VodMovieData? = null
-                if (json.has("movie_data") && json.get("movie_data").isJsonObject) {
-                    movieData = gson.fromJson(json.get("movie_data"), com.player.iptv.data.model.VodMovieData::class.java)
-                }
-                return@withContext com.player.iptv.data.model.VodInfoResponse(
-                    info = vodInfo,
-                    movieData = movieData
-                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (BuildConfig.DEBUG) Log.e("IptvRepository", "Failed to fetch VOD details for $vodId", e)
             }
-        } catch (e: Exception) {
-            if (BuildConfig.DEBUG) Log.e("IptvRepository", "Failed to fetch VOD details for $vodId", e)
+            return@withContext null
         }
-        return@withContext null
+
+    companion object {
+        const val SYNC_BATCH_SIZE = 500
+        const val EPG_TTL_MS = 30L * 60L * 1000L
+
+        internal fun computeStreamIranianPriority(name: String): Boolean {
+            val upper = name.uppercase(Locale.ROOT)
+            return upper.startsWith("IR:") ||
+                upper.contains("IRAN") ||
+                name.contains("ایران") ||
+                upper.contains("IRIB") ||
+                upper.contains("PERSIAN")
+        }
+
+        internal fun computeCategoryIranianPriority(categoryName: String): Boolean {
+            val upper = categoryName.uppercase(Locale.ROOT)
+            return upper.contains("IRAN") ||
+                categoryName.contains("ایران") ||
+                upper.contains("PERSIAN")
+        }
+
+        internal fun computeRatingScore(
+            rating: String?,
+            rating5Based: Double,
+        ): Double {
+            val parsed =
+                rating
+                    ?.trim()
+                    ?.replace(',', '.')
+                    ?.substringBefore('/')
+                    ?.toDoubleOrNull()
+                    ?.takeIf { it.isFinite() && it >= 0.0 }
+            if (parsed != null) return parsed
+            return rating5Based.takeIf { it.isFinite() && it > 0.0 }?.times(2.0) ?: 0.0
+        }
     }
 }

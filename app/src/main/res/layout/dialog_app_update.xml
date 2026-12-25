@@ -23,7 +23,8 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="🚀"
-            android:textSize="24sp" />
+            android:textSize="24sp"
+            tools:ignore="HardcodedText" />
 
         <TextView
             android:id="@+id/tvUpdateTitle"
@@ -31,7 +32,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="12dp"
             android:layout_weight="1"
-            android:text="نسخه جدید آماده است"
+            android:text="@string/update_title"
             android:textAlignment="viewStart"
             android:textColor="@color/text_primary"
             android:textSize="20sp"
@@ -152,7 +153,7 @@
             android:background="@drawable/bg_tv_action_btn"
             android:focusable="true"
             android:paddingHorizontal="22dp"
-            android:text="بعداً"
+            android:text="@string/update_btn_later"
             android:textColor="@color/text_secondary"
             android:textSize="14sp"
             android:textStyle="bold"
@@ -165,7 +166,7 @@
             android:background="@drawable/bg_tv_button"
             android:focusable="true"
             android:paddingHorizontal="24dp"
-            android:text="دانلود و نصب"
+            android:text="@string/update_btn_download_install"
             android:textColor="@color/bg_dark"
             android:textSize="14sp"
             android:textStyle="bold"

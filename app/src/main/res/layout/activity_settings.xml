@@ -4,6 +4,8 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/bg_dark"
+    android:clipChildren="false"
+    android:clipToPadding="false"
     android:layoutDirection="rtl"
     android:orientation="horizontal"
     android:padding="40dp">
@@ -20,7 +22,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="مشخصات اشتراک IPTV"
+            android:text="@string/settings_account_header"
             android:textColor="@color/accent_primary"
             android:textSize="22sp"
             android:textStyle="bold" />
@@ -87,12 +89,14 @@
         android:layout_height="match_parent"
         android:layout_marginStart="24dp"
         android:layout_weight="1.2"
+        android:clipChildren="false"
+        android:clipToPadding="false"
         android:orientation="vertical">
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="تنظیمات پخش و حساب"
+            android:text="@string/settings_actions_header"
             android:textColor="@color/text_primary"
             android:textSize="22sp"
             android:textStyle="bold" />
@@ -107,7 +111,7 @@
             android:focusable="true"
             android:gravity="start|center_vertical"
             android:paddingHorizontal="24dp"
-            android:text="⟳ همگام‌سازی مجدد لیست کانال‌ها و EPG"
+            android:text="@string/settings_btn_refresh"
             android:textColor="@color/text_primary"
             android:textSize="16sp" />
 
@@ -121,7 +125,7 @@
             android:focusable="true"
             android:gravity="start|center_vertical"
             android:paddingHorizontal="24dp"
-            android:text="🗑 پاک‌سازی حافظه کش برنامه"
+            android:text="@string/settings_btn_clear_cache"
             android:textColor="@color/text_secondary"
             android:textSize="16sp" />
 
@@ -135,7 +139,7 @@
             android:focusable="true"
             android:gravity="start|center_vertical"
             android:paddingHorizontal="24dp"
-            android:text="⬆ بررسی به‌روزرسانی برنامه"
+            android:text="@string/settings_btn_check_update"
             android:textColor="@color/accent_emerald"
             android:textSize="16sp" />
 
@@ -149,7 +153,7 @@
             android:focusable="true"
             android:gravity="start|center_vertical"
             android:paddingHorizontal="24dp"
-            android:text="👤 ورود با حساب دیگر / تغییر اکانت (Login)"
+            android:text="@string/settings_btn_switch_account"
             android:textColor="@color/accent_primary"
             android:textSize="16sp" />
 
@@ -163,7 +167,7 @@
             android:focusable="true"
             android:gravity="start|center_vertical"
             android:paddingHorizontal="24dp"
-            android:text="🚪 خروج از حساب کاربری (Logout)"
+            android:text="@string/settings_btn_logout"
             android:textColor="@color/accent_orange"
             android:textSize="16sp" />
 

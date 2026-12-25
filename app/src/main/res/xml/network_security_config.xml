@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- IPTV providers, Xtream API, EPG, posters, and media streams use http:// cleartext -->
+    <base-config cleartextTrafficPermitted="true" />
+
+    <!-- Strictly enforce HTTPS for self-updater GitHub endpoints -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">github.com</domain>
+        <domain includeSubdomains="true">api.github.com</domain>
+        <domain includeSubdomains="true">githubusercontent.com</domain>
+    </domain-config>
+</network-security-config>

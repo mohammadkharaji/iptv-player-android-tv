@@ -4,96 +4,107 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_margin="6dp"
-    android:background="@drawable/bg_home_card"
-    android:foreground="@drawable/fg_apple_card"
-    android:clickable="true"
-    android:clipToOutline="true"
-    android:focusable="true"
+    android:clickable="false"
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:focusable="false"
+    android:layoutDirection="rtl"
     android:orientation="vertical">
 
-    <!-- Poster Frame (16:9 or 2:3 vertical aspect ratio, 210dp height) -->
-    <FrameLayout
+    <LinearLayout
+        android:id="@+id/vodCardMainArea"
         android:layout_width="match_parent"
-        android:layout_height="215dp"
-        android:clipToOutline="true">
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_home_card"
+        android:clickable="true"
+        android:clipToOutline="true"
+        android:focusable="true"
+        android:foreground="@drawable/fg_apple_card"
+        android:orientation="vertical">
 
-        <ImageView
-            android:id="@+id/ivVodPoster"
+        <!-- Poster Frame (16:9 or 2:3 vertical aspect ratio, 210dp height) -->
+        <FrameLayout
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:scaleType="centerCrop"
-            android:src="@drawable/bg_tv_card"
-            android:contentDescription="Poster" />
+            android:layout_height="215dp"
+            android:clipToOutline="true">
 
-        <!-- Subtle gradient scrim at bottom of poster -->
-        <View
+            <ImageView
+                android:id="@+id/ivVodPoster"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@string/cd_poster"
+                android:scaleType="centerCrop"
+                android:src="@drawable/bg_tv_card" />
+
+            <!-- Subtle gradient scrim at bottom of poster -->
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="60dp"
+                android:layout_gravity="bottom"
+                android:background="@drawable/bg_apple_card_scrim" />
+
+            <!-- Rating Badge -->
+            <TextView
+                android:id="@+id/tvVodRating"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|end"
+                android:layout_margin="8dp"
+                android:background="@drawable/bg_pill_badge"
+                android:paddingHorizontal="7dp"
+                android:paddingVertical="3dp"
+                android:textColor="@color/accent_gold"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                tools:text="★ 8.4" />
+
+            <!-- Favorite Star Badge -->
+            <ImageView
+                android:id="@+id/ivVodFavoriteBadge"
+                android:layout_width="26dp"
+                android:layout_height="26dp"
+                android:layout_gravity="top|start"
+                android:layout_margin="8dp"
+                android:background="@drawable/bg_pill_badge"
+                android:contentDescription="@string/cd_favorite"
+                android:padding="5dp"
+                android:src="@drawable/ic_favorite"
+                android:visibility="gone"
+                tools:visibility="visible" />
+        </FrameLayout>
+
+        <!-- Title Container -->
+        <TextView
+            android:id="@+id/tvVodTitle"
             android:layout_width="match_parent"
-            android:layout_height="60dp"
-            android:layout_gravity="bottom"
-            android:background="@drawable/bg_apple_card_scrim" />
-
-        <!-- Rating Badge -->
-        <TextView
-            android:id="@+id/tvVodRating"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="top|end"
-            android:layout_margin="8dp"
-            android:background="@drawable/bg_pill_badge"
-            android:paddingHorizontal="7dp"
-            android:paddingVertical="3dp"
-            android:textColor="@color/accent_gold"
-            android:textSize="13sp"
+            android:layout_height="52dp"
+            android:ellipsize="end"
+            android:gravity="center_vertical|center_horizontal"
+            android:lineSpacingExtra="2dp"
+            android:maxLines="2"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="6dp"
+            android:textColor="@color/text_primary"
+            android:textSize="14sp"
             android:textStyle="bold"
-            tools:text="★ 8.4" />
+            tools:text="Angel and the Badman (2026)" />
+    </LinearLayout>
 
-        <!-- Favorite Star Badge -->
-        <ImageView
-            android:id="@+id/ivVodFavoriteBadge"
-            android:layout_width="26dp"
-            android:layout_height="26dp"
-            android:layout_gravity="top|start"
-            android:layout_margin="8dp"
-            android:background="@drawable/bg_pill_badge"
-            android:contentDescription="علاقه‌مندی"
-            android:padding="5dp"
-            android:src="@drawable/ic_favorite"
-            android:visibility="gone"
-            tools:visibility="visible" />
-
-        <!-- Remove from Last Seen Badge -->
-        <TextView
-            android:id="@+id/btnVodRemoveLastSeen"
-            android:layout_width="28dp"
-            android:layout_height="28dp"
-            android:layout_gravity="bottom|start"
-            android:layout_margin="8dp"
-            android:background="@drawable/bg_pill_badge"
-            android:clickable="true"
-            android:focusable="false"
-            android:gravity="center"
-            android:text="✕"
-            android:textColor="@color/accent_live"
-            android:textSize="13sp"
-            android:textStyle="bold"
-            android:visibility="gone"
-            tools:visibility="visible" />
-    </FrameLayout>
-
-    <!-- Title Container -->
+    <!-- D-Pad Accessible Remove from Last Seen Button -->
     <TextView
-        android:id="@+id/tvVodTitle"
+        android:id="@+id/btnVodRemoveLastSeen"
         android:layout_width="match_parent"
-        android:layout_height="52dp"
-        android:paddingHorizontal="10dp"
-        android:paddingVertical="6dp"
-        android:ellipsize="end"
-        android:gravity="center_vertical|center_horizontal"
-        android:maxLines="2"
-        android:lineSpacingExtra="2dp"
-        android:textColor="@color/text_primary"
-        android:textSize="14sp"
+        android:layout_height="32dp"
+        android:layout_marginTop="4dp"
+        android:background="@drawable/bg_tv_action_btn"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center"
+        android:text="@string/action_remove_short"
+        android:textColor="@color/accent_live"
+        android:textSize="12sp"
         android:textStyle="bold"
-        tools:text="Angel and the Badman (2026)" />
+        android:visibility="gone"
+        tools:visibility="visible" />
 
 </LinearLayout>

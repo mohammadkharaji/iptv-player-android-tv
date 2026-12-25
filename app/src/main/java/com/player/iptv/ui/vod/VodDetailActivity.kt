@@ -3,533 +3,281 @@ package com.player.iptv.ui.vod
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
-import android.widget.ImageView
-import android.widget.TextView
 import android.widget.Toast
+import androidx.annotation.OptIn
 import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.widget.AppCompatButton
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.media3.common.util.UnstableApi
 import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
+import androidx.recyclerview.widget.SimpleItemAnimator
 import coil.load
 import com.player.iptv.IptvApplication
 import com.player.iptv.R
 import com.player.iptv.core.constants.AppConstants
-import com.player.iptv.core.session.SessionManager
-import com.player.iptv.data.model.EpisodeModel
 import com.player.iptv.data.model.SeasonModel
-import com.player.iptv.data.model.SeriesInfoResponse
-import com.player.iptv.data.repository.IptvRepository
+import com.player.iptv.databinding.ActivityVodDetailBinding
 import com.player.iptv.ui.player.PlayerActivity
 import com.player.iptv.ui.tv.TvFocusHelper
+import com.player.iptv.util.EpisodeQueueBuilder
 import kotlinx.coroutines.launch
 
+@OptIn(UnstableApi::class)
 class VodDetailActivity : AppCompatActivity() {
+    private lateinit var binding: ActivityVodDetailBinding
 
-    private lateinit var iptvRepository: IptvRepository
-    private lateinit var sessionManager: SessionManager
-
-    private lateinit var ivDetailPoster: ImageView
-    private lateinit var tvDetailTitle: TextView
-    private lateinit var tvDetailRating: TextView
-    private lateinit var tvDetailYear: TextView
-    private lateinit var tvDetailGenre: TextView
-    private lateinit var tvDetailRunTime: TextView
-    private lateinit var tvDetailPlot: TextView
-    private lateinit var tvDetailCast: TextView
-
-    private lateinit var btnPlayVod: AppCompatButton
-    private lateinit var btnPlayFromStart: AppCompatButton
-    private lateinit var btnVodFavorite: AppCompatButton
-    private lateinit var watchProgressManager: com.player.iptv.core.session.WatchProgressManager
-
-    // Series views
-    private lateinit var layoutSeriesLoading: View
-    private lateinit var layoutSeriesSection: View
-    private lateinit var tvTotalSeasonsBadge: TextView
-    private lateinit var rvSeasons: RecyclerView
-    private lateinit var tvEpisodesHeader: TextView
-    private lateinit var tvEpisodesCountBadge: TextView
-    private lateinit var rvEpisodes: RecyclerView
-    private lateinit var tvEpisodesEmpty: TextView
+    private val viewModel: VodDetailViewModel by lazy {
+        ViewModelProvider(
+            this,
+            VodDetailViewModel.factory((application as IptvApplication).container),
+        )[VodDetailViewModel::class.java]
+    }
 
     private lateinit var seasonAdapter: SeasonAdapter
     private lateinit var episodeAdapter: EpisodeAdapter
 
-    private var streamId: Int = -1
-    private var streamName: String = ""
-    private var streamType: String = AppConstants.TYPE_MOVIE
-    private var containerExt: String = "mp4"
-    private var seriesCoverUrl: String? = null
-
-    private var seriesDetails: SeriesInfoResponse? = null
+    private var lastLoadedPosterUrl: String? = null
+    private var lastSubmittedSeasons: List<SeasonModel> = emptyList()
+    private var didFocusInitialSeason = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_vod_detail)
-
-        sessionManager = SessionManager(this)
-        iptvRepository = IptvRepository(
-            (application as IptvApplication).database,
-            sessionManager
-        )
-
-        streamId = intent.getIntExtra(EXTRA_STREAM_ID, -1)
-        streamName = intent.getStringExtra(EXTRA_STREAM_NAME) ?: "محتوا"
-        seriesCoverUrl = intent.getStringExtra(EXTRA_STREAM_ICON)
-        streamType = intent.getStringExtra(EXTRA_STREAM_TYPE) ?: AppConstants.TYPE_MOVIE
-        containerExt = intent.getStringExtra(EXTRA_CONTAINER) ?: "mp4"
+        binding = ActivityVodDetailBinding.inflate(layoutInflater)
+        setContentView(binding.root)
 
         initViews()
-        loadLocalMetadata()
-
-        if (streamType == AppConstants.TYPE_SERIES) {
+        if (viewModel.uiState.value.isSeries) {
             setupSeriesUI()
-            loadSeriesOnlineDetails()
         } else {
             setupMovieUI()
-            loadMovieOnlineDetails()
         }
+        observeViewModel()
     }
 
     private fun initViews() {
-        ivDetailPoster = findViewById(R.id.ivDetailPoster)
-        tvDetailTitle = findViewById(R.id.tvDetailTitle)
-        tvDetailRating = findViewById(R.id.tvDetailRating)
-        tvDetailYear = findViewById(R.id.tvDetailYear)
-        tvDetailGenre = findViewById(R.id.tvDetailGenre)
-        tvDetailRunTime = findViewById(R.id.tvDetailRunTime)
-        tvDetailPlot = findViewById(R.id.tvDetailPlot)
-        tvDetailCast = findViewById(R.id.tvDetailCast)
+        val state = viewModel.uiState.value
+        binding.tvDetailTitle.text = state.title
 
-        btnPlayVod = findViewById(R.id.btnPlayVod)
-        btnPlayFromStart = findViewById(R.id.btnPlayFromStart)
-        btnVodFavorite = findViewById(R.id.btnVodFavorite)
-        watchProgressManager = com.player.iptv.core.session.WatchProgressManager(this)
-
-        layoutSeriesLoading = findViewById(R.id.layoutSeriesLoading)
-        layoutSeriesSection = findViewById(R.id.layoutSeriesSection)
-        tvTotalSeasonsBadge = findViewById(R.id.tvTotalSeasonsBadge)
-        rvSeasons = findViewById(R.id.rvSeasons)
-        tvEpisodesHeader = findViewById(R.id.tvEpisodesHeader)
-        tvEpisodesCountBadge = findViewById(R.id.tvEpisodesCountBadge)
-        rvEpisodes = findViewById(R.id.rvEpisodes)
-        tvEpisodesEmpty = findViewById(R.id.tvEpisodesEmpty)
-
-        tvDetailTitle.text = streamName
-
-        if (!seriesCoverUrl.isNullOrEmpty()) {
-            ivDetailPoster.load(seriesCoverUrl) {
+        if (!state.posterUrl.isNullOrEmpty()) {
+            lastLoadedPosterUrl = state.posterUrl
+            binding.ivDetailPoster.load(state.posterUrl) {
                 crossfade(true)
                 placeholder(R.drawable.bg_tv_card)
                 error(R.drawable.bg_tv_card)
             }
         }
 
-        TvFocusHelper.attachFocusAnimation(btnPlayVod, 1.05f)
-        TvFocusHelper.attachFocusAnimation(btnPlayFromStart, 1.05f)
-        TvFocusHelper.attachFocusAnimation(btnVodFavorite, 1.05f)
+        TvFocusHelper.attachFocusAnimation(binding.btnPlayVod, 1.05f)
+        TvFocusHelper.attachFocusAnimation(binding.btnPlayFromStart, 1.05f)
+        TvFocusHelper.attachFocusAnimation(binding.btnVodFavorite, 1.05f)
 
-        btnVodFavorite.setOnClickListener {
-            val db = (application as IptvApplication).database
-            lifecycleScope.launch {
-                val stream = db.streamDao().getStreamById(streamId)
-                if (stream != null) {
-                    val newFav = !stream.isFavorite
-                    db.streamDao().setFavorite(streamId, newFav)
-                    updateFavoriteButton(newFav)
-                    Toast.makeText(
-                        this@VodDetailActivity,
-                        if (newFav) "به علاقه‌مندی‌ها اضافه شد" else "از علاقه‌مندی‌ها حذف شد",
-                        Toast.LENGTH_SHORT
-                    ).show()
+        binding.btnVodFavorite.setOnClickListener {
+            viewModel.toggleFavorite()
+        }
+    }
+
+    private fun setupMovieUI() {
+        binding.btnPlayVod.visibility = View.VISIBLE
+        binding.layoutSeriesSection.visibility = View.GONE
+        binding.layoutSeriesLoading.visibility = View.GONE
+
+        binding.btnPlayVod.setOnClickListener {
+            viewModel.launchPrimaryCta(startFromZero = false)
+        }
+
+        binding.btnPlayFromStart.setOnClickListener {
+            viewModel.launchPrimaryCta(startFromZero = true)
+        }
+
+        binding.btnPlayVod.requestFocus()
+    }
+
+    private fun setupSeriesUI() {
+        binding.btnPlayVod.visibility = View.VISIBLE
+        binding.layoutSeriesSection.visibility = View.VISIBLE
+        binding.layoutSeriesLoading.visibility = View.VISIBLE
+
+        binding.btnPlayVod.setOnClickListener {
+            viewModel.launchPrimaryCta(startFromZero = false)
+        }
+
+        binding.btnPlayFromStart.setOnClickListener {
+            viewModel.launchPrimaryCta(startFromZero = true)
+        }
+
+        seasonAdapter =
+            SeasonAdapter { season ->
+                viewModel.selectSeason(season)
+            }
+        binding.rvSeasons.layoutManager =
+            LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
+        (binding.rvSeasons.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
+        binding.rvSeasons.adapter = seasonAdapter
+
+        episodeAdapter =
+            EpisodeAdapter { episode ->
+                viewModel.playEpisode(episode)
+            }
+        binding.rvEpisodes.layoutManager =
+            LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
+        (binding.rvEpisodes.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
+        binding.rvEpisodes.adapter = episodeAdapter
+    }
+
+    private fun observeViewModel() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    viewModel.uiState.collect { state ->
+                        renderUiState(state)
+                    }
                 }
+                launch {
+                    viewModel.events.collect { event ->
+                        handleEvent(event)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun renderUiState(state: VodDetailUiState) {
+        binding.tvDetailTitle.text = state.title
+        if (state.ratingText.isNotEmpty()) {
+            binding.tvDetailRating.text = state.ratingText
+        }
+        if (!state.yearText.isNullOrEmpty()) {
+            binding.tvDetailYear.visibility = View.VISIBLE
+            binding.tvDetailYear.text = state.yearText
+        } else {
+            binding.tvDetailYear.visibility = View.GONE
+        }
+        if (state.genreText.isNotEmpty()) {
+            binding.tvDetailGenre.text = state.genreText
+        }
+        if (!state.runTimeText.isNullOrEmpty()) {
+            binding.tvDetailRunTime.visibility = View.VISIBLE
+            binding.tvDetailRunTime.text = state.runTimeText
+        } else {
+            binding.tvDetailRunTime.visibility = View.GONE
+        }
+        binding.tvDetailPlot.text = state.plotText
+        if (!state.castText.isNullOrEmpty()) {
+            binding.tvDetailCast.visibility = View.VISIBLE
+            binding.tvDetailCast.text = state.castText
+        } else {
+            binding.tvDetailCast.visibility = View.GONE
+        }
+
+        if (!state.posterUrl.isNullOrEmpty() && state.posterUrl != lastLoadedPosterUrl) {
+            lastLoadedPosterUrl = state.posterUrl
+            binding.ivDetailPoster.load(state.posterUrl) {
+                crossfade(true)
+                placeholder(R.drawable.bg_tv_card)
+                error(R.drawable.bg_tv_card)
+            }
+        }
+
+        updateFavoriteButton(state.isFavorite)
+        binding.btnPlayVod.text = state.playButtonText
+        binding.btnPlayFromStart.visibility = if (state.showPlayFromStart) View.VISIBLE else View.GONE
+
+        if (state.isSeries) {
+            binding.layoutSeriesLoading.visibility =
+                if (state.isSeriesLoading) View.VISIBLE else View.GONE
+
+            if (state.seasons.isNotEmpty()) {
+                binding.tvTotalSeasonsBadge.text =
+                    getString(R.string.vod_seasons_count, state.seasons.size)
+                if (state.seasons != lastSubmittedSeasons) {
+                    lastSubmittedSeasons = state.seasons
+                    seasonAdapter.submitList(state.seasons)
+                    state.selectedSeasonNumber?.let { seasonAdapter.setSelectedSeasonNumber(it) }
+                    if (!didFocusInitialSeason) {
+                        didFocusInitialSeason = true
+                        val targetIndex =
+                            state.selectedSeasonNumber?.let { sel ->
+                                state.seasons.indexOfFirst { it.seasonNumber == sel }.takeIf { it >= 0 }
+                            } ?: 0
+                        binding.rvSeasons.post {
+                            binding.rvSeasons
+                                .findViewHolderForAdapterPosition(targetIndex)
+                                ?.itemView
+                                ?.requestFocus()
+                        }
+                    }
+                } else {
+                    state.selectedSeasonNumber?.let { seasonAdapter.setSelectedSeasonNumber(it) }
+                }
+            }
+
+            binding.tvEpisodesHeader.text = state.episodesHeaderText
+            binding.tvEpisodesCountBadge.text = state.episodesCountText
+
+            if (state.episodes.isNotEmpty()) {
+                binding.tvEpisodesEmpty.visibility = View.GONE
+                binding.rvEpisodes.visibility = View.VISIBLE
+                episodeAdapter.submitList(state.episodes)
+            } else {
+                episodeAdapter.submitList(emptyList())
+                if (!state.episodesEmptyMessage.isNullOrEmpty()) {
+                    binding.tvEpisodesEmpty.visibility = View.VISIBLE
+                    binding.rvEpisodes.visibility = View.GONE
+                    binding.tvEpisodesEmpty.text = state.episodesEmptyMessage
+                } else {
+                    binding.tvEpisodesEmpty.visibility = View.GONE
+                }
+            }
+        }
+    }
+
+    private fun handleEvent(event: VodDetailEvent) {
+        when (event) {
+            is VodDetailEvent.ShowToast -> {
+                Toast.makeText(this, event.message, Toast.LENGTH_SHORT).show()
+            }
+            is VodDetailEvent.LaunchPlayer -> {
+                val intent =
+                    Intent(this, PlayerActivity::class.java).apply {
+                        putExtra(AppConstants.EXTRA_STREAM_ID, event.streamId)
+                        putExtra(AppConstants.EXTRA_STREAM_NAME, event.streamName)
+                        putExtra(AppConstants.EXTRA_STREAM_URL, event.streamUrl)
+                        putExtra(AppConstants.EXTRA_STREAM_TYPE, event.streamType)
+                        putExtra(AppConstants.EXTRA_START_FROM_ZERO, event.startFromZero)
+                        if (event.seriesId != null) {
+                            EpisodeQueueBuilder.applyToIntent(this, event.seriesId, event.queue)
+                        }
+                    }
+                startActivity(intent)
             }
         }
     }
 
     private fun updateFavoriteButton(isFavorite: Boolean) {
-        btnVodFavorite.text = "علاقه‌مندی‌ها"
-        btnVodFavorite.setCompoundDrawablesRelativeWithIntrinsicBounds(
+        binding.btnVodFavorite.text = getString(R.string.favorites)
+        binding.btnVodFavorite.setCompoundDrawablesRelativeWithIntrinsicBounds(
             if (isFavorite) R.drawable.ic_bookmark_filled else R.drawable.ic_bookmark_outline,
-            0, 0, 0
+            0,
+            0,
+            0,
         )
-        btnVodFavorite.setBackgroundResource(
-            if (isFavorite) R.drawable.bg_detail_btn_glass_active else R.drawable.bg_detail_btn_glass
+        binding.btnVodFavorite.setBackgroundResource(
+            if (isFavorite) R.drawable.bg_detail_btn_glass_active else R.drawable.bg_detail_btn_glass,
         )
-    }
-
-    private fun loadLocalMetadata() {
-        val db = (application as IptvApplication).database
-        lifecycleScope.launch {
-            val stream = db.streamDao().getStreamById(streamId)
-            stream?.let {
-                updateFavoriteButton(it.isFavorite)
-                tvDetailRating.text = if (!it.rating.isNullOrEmpty()) "★ ${it.rating}" else "★ 7.5"
-                tvDetailGenre.text = if (streamType == AppConstants.TYPE_MOVIE) {
-                    "فرمت: ${it.containerExtension?.uppercase() ?: "MP4"}"
-                } else {
-                    "سریال تلویزیونی (TV Series)"
-                }
-            }
-        }
-    }
-
-    private fun setupMovieUI() {
-        btnPlayVod.visibility = View.VISIBLE
-        layoutSeriesSection.visibility = View.GONE
-        layoutSeriesLoading.visibility = View.GONE
-
-        refreshActionButtons()
-
-        btnPlayVod.setOnClickListener {
-            launchMoviePlayer(startFromZero = false)
-        }
-
-        btnPlayFromStart.setOnClickListener {
-            launchMoviePlayer(startFromZero = true)
-        }
-
-        btnPlayVod.requestFocus()
-    }
-
-    private fun launchMoviePlayer(startFromZero: Boolean) {
-        watchProgressManager.recordLastSeen(AppConstants.TYPE_MOVIE, streamId)
-        val streamUrl = sessionManager.buildVodStreamUrl(streamId, containerExt)
-        val intent = Intent(this, PlayerActivity::class.java).apply {
-            putExtra(PlayerActivity.EXTRA_STREAM_ID, streamId)
-            putExtra(PlayerActivity.EXTRA_STREAM_NAME, streamName)
-            putExtra(PlayerActivity.EXTRA_STREAM_URL, streamUrl)
-            putExtra(PlayerActivity.EXTRA_STREAM_TYPE, streamType)
-            putExtra(PlayerActivity.EXTRA_START_FROM_ZERO, startFromZero)
-        }
-        startActivity(intent)
-    }
-
-    private fun loadMovieOnlineDetails() {
-        tvDetailPlot.text = "در حال بارگذاری خلاصه و اطلاعات فیلم..."
-        lifecycleScope.launch {
-            val response = iptvRepository.fetchVodDetails(streamId)
-            val info = response?.info
-            if (info != null) {
-                if (!info.name.isNullOrEmpty()) {
-                    tvDetailTitle.text = info.name
-                }
-                val ratingVal = info.rating?.takeIf { it.isNotBlank() }
-                if (ratingVal != null) {
-                    val rFormatted = ratingVal.toDoubleOrNull()?.let { "%.1f".format(it) } ?: ratingVal
-                    tvDetailRating.text = "★ $rFormatted / 10"
-                }
-                if (!info.releaseDate.isNullOrEmpty()) {
-                    tvDetailYear.visibility = View.VISIBLE
-                    tvDetailYear.text = info.releaseDate.take(4)
-                }
-                if (!info.genre.isNullOrEmpty()) {
-                    tvDetailGenre.text = info.genre
-                }
-                val runTime = info.duration ?: info.episodeRunTime?.let { "$it دقیقه" }
-                if (!runTime.isNullOrEmpty()) {
-                    tvDetailRunTime.visibility = View.VISIBLE
-                    tvDetailRunTime.text = runTime
-                }
-                val plotText = info.plot?.takeIf { it.isNotBlank() } ?: info.description
-                if (!plotText.isNullOrEmpty()) {
-                    tvDetailPlot.text = plotText
-                } else {
-                    tvDetailPlot.text = "خلاصه داستانی برای این فیلم ثبت نشده است."
-                }
-                val castText = info.cast?.takeIf { it.isNotBlank() } ?: info.actors
-                if (!castText.isNullOrEmpty()) {
-                    tvDetailCast.visibility = View.VISIBLE
-                    tvDetailCast.text = "بازیگران: $castText"
-                }
-                val posterUrl = info.coverBig ?: info.movieImage
-                if (!posterUrl.isNullOrEmpty() && seriesCoverUrl.isNullOrEmpty()) {
-                    seriesCoverUrl = posterUrl
-                    ivDetailPoster.load(posterUrl) {
-                        crossfade(true)
-                    }
-                }
-            } else {
-                tvDetailPlot.text = "خلاصه داستانی برای این فیلم در دسترس نیست."
-            }
-        }
-    }
-
-    private fun setupSeriesUI() {
-        btnPlayVod.visibility = View.VISIBLE
-        layoutSeriesSection.visibility = View.VISIBLE
-        layoutSeriesLoading.visibility = View.VISIBLE
-
-        refreshActionButtons()
-
-        btnPlayVod.setOnClickListener {
-            launchSeriesCta(startFromZero = false)
-        }
-
-        btnPlayFromStart.setOnClickListener {
-            launchSeriesCta(startFromZero = true)
-        }
-
-        // 1. Setup Seasons RecyclerView (Horizontal)
-        seasonAdapter = SeasonAdapter { season ->
-            onSeasonSelected(season)
-        }
-        rvSeasons.layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
-        rvSeasons.adapter = seasonAdapter
-
-        // 2. Setup Episodes RecyclerView (Horizontal)
-        episodeAdapter = EpisodeAdapter(seriesCoverUrl) { episode ->
-            playEpisode(episode)
-        }
-        rvEpisodes.layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
-        rvEpisodes.adapter = episodeAdapter
-    }
-
-    private fun loadSeriesOnlineDetails() {
-        lifecycleScope.launch {
-            val response = iptvRepository.fetchSeriesDetails(streamId)
-            layoutSeriesLoading.visibility = View.GONE
-
-            if (response != null) {
-                seriesDetails = response
-
-                // Update metadata from online info
-                val info = response.info
-                if (info != null) {
-                    if (!info.name.isNullOrEmpty()) {
-                        tvDetailTitle.text = info.name
-                    }
-                    if (!info.rating.isNullOrEmpty()) {
-                        tvDetailRating.text = "★ ${info.rating} / 10"
-                    }
-                    if (!info.releaseDate.isNullOrEmpty()) {
-                        tvDetailYear.visibility = View.VISIBLE
-                        tvDetailYear.text = info.releaseDate.take(4)
-                    }
-                    if (!info.genre.isNullOrEmpty()) {
-                        tvDetailGenre.text = info.genre
-                    }
-                    if (!info.episodeRunTime.isNullOrEmpty()) {
-                        tvDetailRunTime.visibility = View.VISIBLE
-                        tvDetailRunTime.text = "${info.episodeRunTime} دقیقه"
-                    }
-                    if (!info.plot.isNullOrEmpty()) {
-                        tvDetailPlot.text = info.plot
-                    }
-                    if (!info.cast.isNullOrEmpty()) {
-                        tvDetailCast.visibility = View.VISIBLE
-                        tvDetailCast.text = "بازیگران: ${info.cast}"
-                    }
-                    if (!info.cover.isNullOrEmpty() && seriesCoverUrl.isNullOrEmpty()) {
-                        seriesCoverUrl = info.cover
-                        ivDetailPoster.load(info.cover) {
-                            crossfade(true)
-                        }
-                    }
-                }
-
-                // Setup Seasons
-                val seasonsList = mutableListOf<SeasonModel>()
-                if (!response.seasons.isNullOrEmpty()) {
-                    seasonsList.addAll(response.seasons)
-                } else if (!response.episodes.isNullOrEmpty()) {
-                    // Create season models from episodes map keys
-                    response.episodes.keys.sortedBy { it.toIntOrNull() ?: 1 }.forEach { sKey ->
-                        val sNum = sKey.toIntOrNull() ?: 1
-                        val count = response.episodes[sKey]?.size ?: 0
-                        seasonsList.add(SeasonModel(seasonNumber = sNum, name = "فصل $sNum", episodeCount = count))
-                    }
-                }
-
-                if (seasonsList.isNotEmpty()) {
-                    tvTotalSeasonsBadge.text = "${seasonsList.size} فصل"
-                    seasonAdapter.submitList(seasonsList)
-
-                    // Default select first season
-                    val firstSeason = seasonsList.first()
-                    onSeasonSelected(firstSeason)
-
-                    // Auto-focus first season tab
-                    rvSeasons.post {
-                        rvSeasons.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()
-                    }
-                } else {
-                    tvEpisodesEmpty.visibility = View.VISIBLE
-                    tvEpisodesEmpty.text = "هیچ فصل و قسمتی برای این سریال ثبت نشده است"
-                }
-            } else {
-                tvEpisodesEmpty.visibility = View.VISIBLE
-                tvEpisodesEmpty.text = "خطا در دریافت لیست قسمت‌ها از سرور"
-            }
-        }
-    }
-
-    private fun onSeasonSelected(season: SeasonModel) {
-        val sNum = season.seasonNumber
-        val nameStr = season.name?.takeIf { it.isNotBlank() } ?: "فصل $sNum"
-        tvEpisodesHeader.text = "قسمت‌های $nameStr"
-
-        val episodes = getEpisodesForSeason(sNum)
-        tvEpisodesCountBadge.text = "${episodes.size} قسمت"
-
-        if (episodes.isNotEmpty()) {
-            tvEpisodesEmpty.visibility = View.GONE
-            rvEpisodes.visibility = View.VISIBLE
-            episodeAdapter.submitList(episodes)
-        } else {
-            tvEpisodesEmpty.visibility = View.VISIBLE
-            rvEpisodes.visibility = View.GONE
-            tvEpisodesEmpty.text = "هیچ قسمتی برای $nameStr ثبت نشده است"
-        }
-    }
-
-    private fun getEpisodesForSeason(seasonNumber: Int): List<EpisodeModel> {
-        val allEpisodes = seriesDetails?.episodes ?: return emptyList()
-
-        // 1. Try key by string season number (e.g. "1")
-        allEpisodes[seasonNumber.toString()]?.let { return it }
-
-        // 2. Try two-digit format (e.g. "01")
-        allEpisodes["%02d".format(seasonNumber)]?.let { return it }
-
-        // 3. Search across all lists where episode.season matches
-        for ((_, list) in allEpisodes) {
-            val matched = list.filter { it.season == seasonNumber }
-            if (matched.isNotEmpty()) return matched
-        }
-
-        // 4. Fallback if only 1 season
-        if (allEpisodes.size == 1) {
-            return allEpisodes.values.first()
-        }
-
-        return emptyList()
-    }
-
-    private fun refreshActionButtons() {
-        if (streamType == AppConstants.TYPE_MOVIE) {
-            val resumePos = watchProgressManager.getResumePosition(streamId)
-            btnPlayVod.text = if (resumePos > 0L) "ادامه پخش" else "پخش فیلم"
-            btnPlayFromStart.visibility = if (resumePos > 0L) View.VISIBLE else View.GONE
-        } else {
-            val lastEp = watchProgressManager.getLastEpisode(streamId)
-            val resumePos = if (lastEp != null) watchProgressManager.getResumePosition(lastEp.episodeId) else 0L
-            btnPlayVod.text = if (resumePos > 0L) "ادامه پخش" else "پخش"
-            btnPlayFromStart.visibility = if (resumePos > 0L) View.VISIBLE else View.GONE
-        }
-    }
-
-    private fun launchSeriesCta(startFromZero: Boolean) {
-        val lastEp = watchProgressManager.getLastEpisode(streamId)
-        if (lastEp != null) {
-            val matchedEp = findEpisodeById(lastEp.episodeId)
-            if (matchedEp != null) {
-                playEpisode(matchedEp, startFromZero)
-                return
-            }
-            watchProgressManager.recordLastSeen(AppConstants.TYPE_SERIES, streamId)
-            val url = sessionManager.buildSeriesStreamUrl(lastEp.episodeId, lastEp.containerExt)
-            val intent = Intent(this, PlayerActivity::class.java).apply {
-                putExtra(PlayerActivity.EXTRA_STREAM_ID, lastEp.episodeId)
-                putExtra(PlayerActivity.EXTRA_STREAM_NAME, lastEp.title)
-                putExtra(PlayerActivity.EXTRA_STREAM_URL, url)
-                putExtra(PlayerActivity.EXTRA_STREAM_TYPE, AppConstants.TYPE_SERIES)
-                putExtra(PlayerActivity.EXTRA_START_FROM_ZERO, startFromZero)
-                putExtra(PlayerActivity.EXTRA_SERIES_ID, streamId)
-            }
-            startActivity(intent)
-        } else {
-            val firstSeason = seriesDetails?.episodes?.keys?.minByOrNull { it.toIntOrNull() ?: Int.MAX_VALUE }
-            val firstEp = firstSeason?.let { seriesDetails?.episodes?.get(it)?.firstOrNull() }
-            if (firstEp != null) {
-                playEpisode(firstEp, startFromZero)
-            } else {
-                Toast.makeText(this, "لطفاً یک قسمت را انتخاب کنید", Toast.LENGTH_SHORT).show()
-            }
-        }
     }
 
     override fun onResume() {
         super.onResume()
-        refreshActionButtons()
-        if (streamType == AppConstants.TYPE_SERIES && ::episodeAdapter.isInitialized) {
-            episodeAdapter.notifyDataSetChanged()
-        }
+        viewModel.onResume()
     }
-
-    private fun getAllEpisodesOrdered(): List<EpisodeModel> {
-        val episodesMap = seriesDetails?.episodes ?: return emptyList()
-        return episodesMap.keys
-            .sortedBy { it.toIntOrNull() ?: Int.MAX_VALUE }
-            .flatMap { key -> episodesMap[key].orEmpty() }
-    }
-
-    private fun findEpisodeById(episodeId: Int): EpisodeModel? {
-        return getAllEpisodesOrdered().firstOrNull { it.id.toIntOrNull() == episodeId }
-    }
-
-    private fun buildRemainingEpisodeQueue(clickedEpisode: EpisodeModel, clickedEpId: Int): List<EpisodeModel> {
-        val allOrdered = getAllEpisodesOrdered()
-        val startIndex = allOrdered.indexOfFirst { it.id.toIntOrNull() == clickedEpId }
-        if (startIndex < 0) return listOf(clickedEpisode)
-        val endIndex = minOf(allOrdered.size, startIndex + MAX_EPISODE_QUEUE_SIZE)
-        return allOrdered.subList(startIndex, endIndex)
-    }
-
-    private fun playEpisode(episode: EpisodeModel, startFromZero: Boolean = false) {
-        val epId = episode.id.toIntOrNull() ?: return
-        val ext = episode.containerExtension.takeIf { it.isNotBlank() } ?: "mp4"
-        val fullTitle = "${streamName} - فصل ${episode.season} قسمت ${episode.episodeNum}"
-
-        watchProgressManager.recordLastSeen(AppConstants.TYPE_SERIES, streamId)
-        watchProgressManager.recordLastEpisode(streamId, epId, fullTitle, ext)
-
-        val remainingQueue = buildRemainingEpisodeQueue(episode, epId)
-        val validQueue = remainingQueue.mapNotNull { ep ->
-            val qId = ep.id.toIntOrNull() ?: return@mapNotNull null
-            val qExt = ep.containerExtension.takeIf { it.isNotBlank() } ?: "mp4"
-            val qTitle = "${streamName} - فصل ${ep.season} قسمت ${ep.episodeNum}"
-            val qUrl = sessionManager.buildSeriesStreamUrl(qId, qExt)
-            Quad(qId, qTitle, qUrl, qExt)
-        }
-
-        val queueIds = IntArray(validQueue.size) { validQueue[it].id }
-        val queueTitles = ArrayList<String>(validQueue.size).apply {
-            validQueue.forEach { add(it.title) }
-        }
-        val queueUrls = ArrayList<String>(validQueue.size).apply {
-            validQueue.forEach { add(it.url) }
-        }
-        val queueExts = ArrayList<String>(validQueue.size).apply {
-            validQueue.forEach { add(it.ext) }
-        }
-
-        val episodeStreamUrl = sessionManager.buildSeriesStreamUrl(epId, ext)
-        val intent = Intent(this, PlayerActivity::class.java).apply {
-            putExtra(PlayerActivity.EXTRA_STREAM_ID, epId)
-            putExtra(PlayerActivity.EXTRA_STREAM_NAME, fullTitle)
-            putExtra(PlayerActivity.EXTRA_STREAM_URL, episodeStreamUrl)
-            putExtra(PlayerActivity.EXTRA_STREAM_TYPE, AppConstants.TYPE_SERIES)
-            putExtra(PlayerActivity.EXTRA_START_FROM_ZERO, startFromZero)
-            putExtra(PlayerActivity.EXTRA_SERIES_ID, streamId)
-            putExtra(PlayerActivity.EXTRA_EPISODE_QUEUE_IDS, queueIds)
-            putStringArrayListExtra(PlayerActivity.EXTRA_EPISODE_QUEUE_TITLES, queueTitles)
-            putStringArrayListExtra(PlayerActivity.EXTRA_EPISODE_QUEUE_URLS, queueUrls)
-            putStringArrayListExtra(PlayerActivity.EXTRA_EPISODE_QUEUE_EXTS, queueExts)
-            putExtra(PlayerActivity.EXTRA_EPISODE_QUEUE_INDEX, 0)
-        }
-        startActivity(intent)
-    }
-
-    private data class Quad(val id: Int, val title: String, val url: String, val ext: String)
 
     companion object {
-        const val EXTRA_STREAM_ID = "extra_stream_id"
-        const val EXTRA_STREAM_NAME = "extra_stream_name"
-        const val EXTRA_STREAM_ICON = "extra_stream_icon"
-        const val EXTRA_STREAM_TYPE = "extra_stream_type"
-        const val EXTRA_CONTAINER = "extra_container"
-        private const val MAX_EPISODE_QUEUE_SIZE = 50
+        const val EXTRA_STREAM_ID = AppConstants.EXTRA_STREAM_ID
+        const val EXTRA_STREAM_NAME = AppConstants.EXTRA_STREAM_NAME
+        const val EXTRA_STREAM_ICON = AppConstants.EXTRA_STREAM_ICON
+        const val EXTRA_STREAM_TYPE = AppConstants.EXTRA_STREAM_TYPE
+        const val EXTRA_CONTAINER = AppConstants.EXTRA_CONTAINER
     }
 }

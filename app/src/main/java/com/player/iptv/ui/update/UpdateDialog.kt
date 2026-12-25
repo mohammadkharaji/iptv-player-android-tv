@@ -2,6 +2,7 @@ package com.player.iptv.ui.update
 
 import android.app.Dialog
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
@@ -9,76 +10,64 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
-import android.widget.ProgressBar
-import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.widget.AppCompatButton
 import androidx.lifecycle.lifecycleScope
 import com.player.iptv.R
 import com.player.iptv.core.update.AppUpdateManager
 import com.player.iptv.core.update.UpdateInfo
+import com.player.iptv.databinding.DialogAppUpdateBinding
 import com.player.iptv.ui.tv.TvFocusHelper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.io.File
-import java.util.Locale
 
 object UpdateDialog {
-
     fun show(
         activity: AppCompatActivity,
         updateManager: AppUpdateManager,
         info: UpdateInfo,
-        isManualCheck: Boolean = false
+        isManualCheck: Boolean = false,
     ) {
         if (activity.isFinishing || activity.isDestroyed) return
 
         val dialog = Dialog(activity)
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
-        val view = LayoutInflater.from(activity).inflate(R.layout.dialog_app_update, null)
-        dialog.setContentView(view)
+        val binding = DialogAppUpdateBinding.inflate(LayoutInflater.from(activity))
+        dialog.setContentView(binding.root)
         dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
 
         val density = activity.resources.displayMetrics.density
-        val surfaceBg = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = 18f * density
-            setColor(Color.parseColor("#F0121620"))
-            setStroke((1f * density).toInt(), Color.parseColor("#2BFFFFFF"))
-        }
-        view.findViewById<View>(R.id.layoutUpdateRoot).background = surfaceBg
+        val surfaceBg =
+            GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 18f * density
+                setColor(Color.parseColor("#F0121620"))
+                setStroke((1f * density).toInt(), Color.parseColor("#2BFFFFFF"))
+            }
+        binding.layoutUpdateRoot.background = surfaceBg
 
-        val tvTitle = view.findViewById<TextView>(R.id.tvUpdateTitle)
-        val tvVersions = view.findViewById<TextView>(R.id.tvUpdateVersions)
-        val tvSize = view.findViewById<TextView>(R.id.tvUpdateSize)
-        val tvReleaseNotes = view.findViewById<TextView>(R.id.tvUpdateReleaseNotes)
-        val layoutProgress = view.findViewById<View>(R.id.layoutUpdateProgress)
-        val tvStatus = view.findViewById<TextView>(R.id.tvUpdateStatus)
-        val progressBar = view.findViewById<ProgressBar>(R.id.progressBarUpdate)
-        val tvError = view.findViewById<TextView>(R.id.tvUpdateError)
-        val btnPrimary = view.findViewById<AppCompatButton>(R.id.btnUpdatePrimary)
-        val btnLater = view.findViewById<AppCompatButton>(R.id.btnUpdateLater)
-
-        tvTitle.text = "نسخه جدید آماده است"
+        binding.tvUpdateTitle.text = activity.getString(R.string.update_title)
         val currentVer = updateManager.currentVersionName().removePrefix("v").removePrefix("V")
         val remoteVer = info.versionName.removePrefix("v").removePrefix("V")
-        tvVersions.text = "v$currentVer  ←  v$remoteVer"
+        binding.tvUpdateVersions.text =
+            activity.getString(R.string.update_version_comparison, currentVer, remoteVer)
 
         if (info.apkSizeBytes > 0L) {
-            tvSize.text = formatMb(info.apkSizeBytes)
-            tvSize.visibility = View.VISIBLE
+            binding.tvUpdateSize.text = formatMb(activity, info.apkSizeBytes)
+            binding.tvUpdateSize.visibility = View.VISIBLE
         } else {
-            tvSize.visibility = View.GONE
+            binding.tvUpdateSize.visibility = View.GONE
         }
 
-        tvReleaseNotes.text = info.releaseNotes.trim().ifEmpty {
-            "بهبود عملکرد، رفع اشکالات و ارتقای پایداری برنامه."
-        }
+        binding.tvUpdateReleaseNotes.text =
+            info.releaseNotes.trim().ifEmpty {
+                activity.getString(R.string.update_default_notes)
+            }
 
-        TvFocusHelper.attachButtonFocus(btnPrimary)
-        TvFocusHelper.attachButtonFocus(btnLater)
+        TvFocusHelper.attachButtonFocus(binding.btnUpdatePrimary)
+        TvFocusHelper.attachButtonFocus(binding.btnUpdateLater)
 
         var downloadJob: Job? = null
         var downloadedApk: File? = null
@@ -89,16 +78,19 @@ object UpdateDialog {
                 activity.startActivity(updateManager.buildInstallIntent(apkFile))
                 dialog.dismiss()
             } catch (e: Exception) {
-                tvError.visibility = View.VISIBLE
-                tvError.text = "خطا در باز کردن نصب‌کننده: ${e.localizedMessage ?: "نامشخص"}"
+                binding.tvUpdateError.visibility = View.VISIBLE
+                val detail = e.localizedMessage ?: activity.getString(R.string.update_unknown_error)
+                binding.tvUpdateError.text =
+                    activity.getString(R.string.update_installer_error, detail)
             }
         }
 
         fun triggerInstall(apkFile: File) {
             if (!updateManager.canInstallPackages()) {
-                tvError.visibility = View.VISIBLE
-                tvError.text = "برای نصب نسخه جدید، لطفاً مجوز «نصب برنامه‌های ناشناس» را فعال کنید و سپس دوباره «نصب نسخه جدید» را بزنید."
-                btnPrimary.text = "نصب نسخه جدید"
+                binding.tvUpdateError.visibility = View.VISIBLE
+                binding.tvUpdateError.text =
+                    activity.getString(R.string.update_unknown_sources_guidance)
+                binding.btnUpdatePrimary.text = activity.getString(R.string.update_btn_install)
                 try {
                     activity.startActivity(updateManager.buildUnknownSourcesIntent())
                 } catch (_: ActivityNotFoundException) {
@@ -109,13 +101,14 @@ object UpdateDialog {
             }
         }
 
-        btnPrimary.setOnClickListener {
+        binding.btnUpdatePrimary.setOnClickListener {
             if (isDownloading) {
                 downloadJob?.cancel()
                 downloadJob = null
                 isDownloading = false
-                layoutProgress.visibility = View.GONE
-                btnPrimary.text = "دانلود و نصب"
+                binding.layoutUpdateProgress.visibility = View.GONE
+                binding.btnUpdatePrimary.text =
+                    activity.getString(R.string.update_btn_download_install)
                 return@setOnClickListener
             }
 
@@ -126,52 +119,76 @@ object UpdateDialog {
             }
 
             isDownloading = true
-            tvError.visibility = View.GONE
-            layoutProgress.visibility = View.VISIBLE
-            btnPrimary.text = "لغو دانلود"
-            progressBar.isIndeterminate = info.apkSizeBytes <= 0L
-            progressBar.progress = 0
-            tvStatus.text = "در حال شروع دانلود..."
+            binding.tvUpdateError.visibility = View.GONE
+            binding.layoutUpdateProgress.visibility = View.VISIBLE
+            binding.btnUpdatePrimary.text = activity.getString(R.string.update_btn_cancel_download)
+            binding.progressBarUpdate.isIndeterminate = info.apkSizeBytes <= 0L
+            binding.progressBarUpdate.progress = 0
+            binding.tvUpdateStatus.text = activity.getString(R.string.update_status_starting)
 
-            downloadJob = activity.lifecycleScope.launch {
-                val result = updateManager.downloadApk(info) { downloadedBytes, totalBytes, percent ->
-                    activity.runOnUiThread {
-                        if (!dialog.isShowing) return@runOnUiThread
-                        if (totalBytes > 0L) {
-                            progressBar.isIndeterminate = false
-                            progressBar.progress = percent.coerceIn(0, 100)
-                            tvStatus.text = "در حال دانلود... $percent٪ (${formatMb(downloadedBytes)} از ${formatMb(totalBytes)})"
-                        } else {
-                            progressBar.isIndeterminate = true
-                            tvStatus.text = "در حال دانلود... ${formatMb(downloadedBytes)}"
+            downloadJob =
+                activity.lifecycleScope.launch {
+                    val result =
+                        updateManager.downloadApk(info) { downloadedBytes, totalBytes, percent ->
+                            activity.runOnUiThread {
+                                if (!dialog.isShowing) return@runOnUiThread
+                                if (totalBytes > 0L) {
+                                    binding.progressBarUpdate.isIndeterminate = false
+                                    binding.progressBarUpdate.progress = percent.coerceIn(0, 100)
+                                    binding.tvUpdateStatus.text =
+                                        activity.getString(
+                                            R.string.update_status_downloading_progress,
+                                            percent.coerceIn(0, 100),
+                                            formatMb(activity, downloadedBytes),
+                                            formatMb(activity, totalBytes),
+                                        )
+                                } else {
+                                    binding.progressBarUpdate.isIndeterminate = true
+                                    binding.tvUpdateStatus.text =
+                                        activity.getString(
+                                            R.string.update_status_downloading_bytes,
+                                            formatMb(activity, downloadedBytes),
+                                        )
+                                }
+                            }
                         }
-                    }
-                }
 
-                isDownloading = false
-                result.onSuccess { apkFile ->
-                    downloadedApk = apkFile
-                    progressBar.isIndeterminate = false
-                    progressBar.progress = 100
-                    tvStatus.text = "دانلود تکمیل شد (۱۰۰٪)"
-                    btnPrimary.text = "نصب نسخه جدید"
-                    if (dialog.isShowing && !activity.isFinishing && !activity.isDestroyed) {
-                        triggerInstall(apkFile)
-                    }
-                }.onFailure { err ->
-                    if (err is CancellationException) return@onFailure
-                    btnPrimary.text = "تلاش مجدد"
-                    tvError.visibility = View.VISIBLE
-                    tvError.text = "خطا در دانلود به‌روزرسانی: ${err.localizedMessage ?: "اتصال اینترنت را بررسی کنید"}"
-                    if (isManualCheck) {
-                        Toast.makeText(activity, "دانلود ناموفق بود", Toast.LENGTH_SHORT).show()
-                    }
+                    isDownloading = false
+                    result
+                        .onSuccess { apkFile ->
+                            downloadedApk = apkFile
+                            binding.progressBarUpdate.isIndeterminate = false
+                            binding.progressBarUpdate.progress = 100
+                            binding.tvUpdateStatus.text =
+                                activity.getString(R.string.update_status_completed)
+                            binding.btnUpdatePrimary.text = activity.getString(R.string.update_btn_install)
+                            if (dialog.isShowing && !activity.isFinishing && !activity.isDestroyed) {
+                                triggerInstall(apkFile)
+                            }
+                        }.onFailure { err ->
+                            if (err is CancellationException) return@onFailure
+                            binding.btnUpdatePrimary.text = activity.getString(R.string.update_btn_retry)
+                            binding.tvUpdateError.visibility = View.VISIBLE
+                            val detail =
+                                err.localizedMessage
+                                    ?: activity.getString(R.string.update_check_internet)
+                            binding.tvUpdateError.text =
+                                activity.getString(R.string.update_download_error, detail)
+                            if (isManualCheck) {
+                                Toast
+                                    .makeText(
+                                        activity,
+                                        activity.getString(R.string.update_download_failed_toast),
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                            }
+                        }
                 }
-            }
         }
 
-        btnLater.setOnClickListener {
+        binding.btnUpdateLater.setOnClickListener {
             downloadJob?.cancel()
+            updateManager.markVersionSkipped(info.versionName)
             dialog.dismiss()
         }
 
@@ -182,13 +199,16 @@ object UpdateDialog {
         dialog.show()
         dialog.window?.setLayout((520f * density).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
 
-        btnPrimary.post {
-            btnPrimary.requestFocus()
+        binding.btnUpdatePrimary.post {
+            binding.btnUpdatePrimary.requestFocus()
         }
     }
 
-    private fun formatMb(bytes: Long): String {
+    private fun formatMb(
+        context: Context,
+        bytes: Long,
+    ): String {
         val mb = bytes.toDouble() / (1024.0 * 1024.0)
-        return String.format(Locale.US, "%.1f MB", mb)
+        return context.getString(R.string.update_size_mb, mb)
     }
 }

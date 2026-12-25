@@ -6,15 +6,20 @@
     android:layout_height="match_parent"
     android:background="@color/bg_dark"
     android:baselineAligned="false"
+    android:clipChildren="false"
+    android:clipToPadding="false"
     android:layoutDirection="rtl"
     android:orientation="horizontal"
-    android:padding="16dp">
+    android:paddingHorizontal="32dp"
+    android:paddingVertical="24dp">
 
     <!-- 1. Left Sidebar: Categories List (Compact, 240dp) -->
     <LinearLayout
         android:layout_width="240dp"
         android:layout_height="match_parent"
         android:background="@drawable/bg_pane_panel"
+        android:clipChildren="false"
+        android:clipToPadding="false"
         android:orientation="vertical"
         android:padding="10dp">
 
@@ -31,7 +36,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="دسته‌بندی‌ها"
+                android:text="@string/categories_title"
                 android:textAlignment="viewStart"
                 android:textColor="@color/text_primary"
                 android:textSize="16sp"
@@ -52,9 +57,11 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:layout_marginTop="6dp"
+            android:clipChildren="false"
             android:clipToPadding="false"
             android:focusable="true"
-            android:nextFocusLeft="@+id/rvVodGrid" />
+            android:nextFocusLeft="@+id/rvVodGrid"
+            android:padding="4dp" />
     </LinearLayout>
 
     <!-- 2. Left Pane (in RTL): Header (Category Title + Controls) & Poster Grid -->
@@ -103,6 +110,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="10dp"
+            android:clipChildren="false"
+            android:clipToPadding="false"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -113,6 +122,8 @@
                 android:layout_height="38dp"
                 android:layout_marginEnd="10dp"
                 android:background="@drawable/bg_tv_search_input"
+                android:clipChildren="false"
+                android:clipToPadding="false"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
                 android:paddingHorizontal="10dp">
@@ -120,7 +131,7 @@
                 <ImageView
                     android:layout_width="18dp"
                     android:layout_height="18dp"
-                    android:contentDescription="Search"
+                    android:contentDescription="@string/search"
                     android:src="@drawable/ic_search"
                     app:tint="@color/text_muted" />
 
@@ -131,7 +142,7 @@
                     android:layout_marginStart="8dp"
                     android:layout_weight="1"
                     android:background="@null"
-                    android:hint="جستجو در عناوین..."
+                    android:hint="@string/vod_search_hint"
                     android:imeOptions="actionSearch"
                     android:inputType="text"
                     android:maxLines="1"
@@ -140,15 +151,20 @@
                     android:textSize="14sp"
                     android:nextFocusDown="@+id/rvVodGrid"
                     android:nextFocusRight="@+id/rvVodCategories"
-                    android:nextFocusLeft="@+id/btnSortRecent" />
+                    android:nextFocusLeft="@+id/btnVodSearchClear" />
 
                 <ImageView
                     android:id="@+id/btnVodSearchClear"
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:background="@drawable/bg_tv_action_btn"
                     android:clickable="true"
-                    android:contentDescription="Clear"
+                    android:contentDescription="@string/cd_clear_search"
                     android:focusable="true"
+                    android:nextFocusDown="@+id/rvVodGrid"
+                    android:nextFocusLeft="@+id/btnSortRecent"
+                    android:nextFocusRight="@+id/etVodSearch"
+                    android:padding="4dp"
                     android:src="@drawable/ic_clear"
                     android:visibility="gone" />
             </LinearLayout>
@@ -157,6 +173,8 @@
             <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="38dp"
+                android:clipChildren="false"
+                android:clipToPadding="false"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
@@ -169,7 +187,7 @@
                     android:background="@drawable/bg_tv_sort_chip"
                     android:focusable="true"
                     android:paddingHorizontal="12dp"
-                    android:text="تازه‌ترین‌ها"
+                    android:text="@string/vod_sort_recent"
                     android:textColor="@color/text_sort_chip"
                     android:textSize="13sp"
                     android:textStyle="bold"
@@ -187,7 +205,7 @@
                     android:background="@drawable/bg_tv_sort_chip"
                     android:focusable="true"
                     android:paddingHorizontal="12dp"
-                    android:text="★ برترین امتیاز"
+                    android:text="@string/vod_sort_rating"
                     android:textColor="@color/text_sort_chip"
                     android:textSize="13sp"
                     android:textStyle="bold"
@@ -204,7 +222,7 @@
                     android:background="@drawable/bg_tv_sort_chip"
                     android:focusable="true"
                     android:paddingHorizontal="12dp"
-                    android:text="الفبا (A-Z)"
+                    android:text="@string/vod_sort_name"
                     android:textColor="@color/text_sort_chip"
                     android:textSize="13sp"
                     android:textStyle="bold"
@@ -232,7 +250,7 @@
                 android:padding="4dp"
                 android:paddingBottom="24dp"
                 android:focusable="true"
-                android:nextFocusUp="@+id/btnSortRecent"
+                android:nextFocusUp="@+id/etVodSearch"
                 android:nextFocusRight="@+id/rvVodCategories" />
 
             <!-- Skeleton Loader for VOD Poster Grid -->
@@ -279,7 +297,7 @@
                 <ImageView
                     android:layout_width="56dp"
                     android:layout_height="56dp"
-                    android:contentDescription="Empty"
+                    android:contentDescription="@string/cd_empty_state"
                     android:src="@drawable/ic_search"
                     app:tint="@color/text_muted" />
 
@@ -288,7 +306,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
-                    android:text="موردی مطابق با جستجوی شما یافت نشد"
+                    android:text="@string/vod_empty_search_default"
                     android:textColor="@color/text_muted"
                     android:textSize="15sp" />
             </LinearLayout>

@@ -3,33 +3,25 @@ package com.player.iptv.ui.login
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
-import android.widget.Button
-import android.widget.EditText
-import android.widget.ProgressBar
-import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import com.player.iptv.R
+import com.player.iptv.databinding.ActivityLoginBinding
 import com.player.iptv.ui.home.HomeActivity
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 class LoginActivity : AppCompatActivity() {
-
+    private lateinit var binding: ActivityLoginBinding
     private lateinit var viewModel: LoginViewModel
-
-    private lateinit var etServerUrl: EditText
-    private lateinit var etUsername: EditText
-    private lateinit var etPassword: EditText
-    private lateinit var btnConnect: Button
-    private lateinit var tvStatus: TextView
-    private lateinit var tvDeviceMac: TextView
-    private lateinit var progressBar: ProgressBar
+    private var initialFocusAssigned = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_login)
+        binding = ActivityLoginBinding.inflate(layoutInflater)
+        setContentView(binding.root)
 
         viewModel = ViewModelProvider(this)[LoginViewModel::class.java]
 
@@ -38,79 +30,117 @@ class LoginActivity : AppCompatActivity() {
     }
 
     private fun initViews() {
-        etServerUrl = findViewById(R.id.etServerUrl)
-        etUsername = findViewById(R.id.etUsername)
-        etPassword = findViewById(R.id.etPassword)
-        btnConnect = findViewById(R.id.btnConnect)
-        tvStatus = findViewById(R.id.tvStatus)
-        tvDeviceMac = findViewById(R.id.tvDeviceMac)
-        progressBar = findViewById(R.id.progressBar)
+        binding.etServerUrl.doAfterTextChanged { text ->
+            updateHttpNotice(text?.toString().orEmpty())
+        }
 
-        tvDeviceMac.text = viewModel.deviceMacAddress
-
-        val sessionManager = com.player.iptv.core.session.SessionManager(this)
-        val savedUrl = sessionManager.serverUrl
-        val savedUser = sessionManager.username
-        val savedPass = sessionManager.password
-
-        if (savedUrl.isNotBlank()) etServerUrl.setText(savedUrl)
-        if (savedUser.isNotBlank()) etUsername.setText(savedUser)
-        if (savedPass.isNotBlank()) etPassword.setText(savedPass)
-
-        btnConnect.setOnClickListener {
+        binding.btnConnect.setOnClickListener {
             viewModel.loginAndSync(
-                etServerUrl.text.toString(),
-                etUsername.text.toString(),
-                etPassword.text.toString()
+                binding.etServerUrl.text.toString(),
+                binding.etUsername.text.toString(),
+                binding.etPassword.text.toString(),
             )
         }
 
-        // Give initial focus to connect button if fields are already filled, otherwise URL
-        if (etServerUrl.text.isNotBlank() && etUsername.text.isNotBlank() && etPassword.text.isNotBlank()) {
-            btnConnect.requestFocus()
-        } else {
-            etServerUrl.requestFocus()
+        updateHttpNotice(
+            binding.etServerUrl.text
+                ?.toString()
+                .orEmpty(),
+        )
+        binding.etServerUrl.requestFocus()
+    }
+
+    private fun updateHttpNotice(rawUrl: String) {
+        binding.tvHttpNotice.visibility =
+            if (LoginViewModel.isCleartextHttpInput(rawUrl)) View.VISIBLE else View.GONE
+    }
+
+    private fun maybeUpdateInitialFocus() {
+        if (initialFocusAssigned) return
+        val hasUrl = !binding.etServerUrl.text.isNullOrBlank()
+        val hasUser = !binding.etUsername.text.isNullOrBlank()
+        val hasPass = !binding.etPassword.text.isNullOrBlank()
+        if (hasUrl && hasUser && hasPass) {
+            initialFocusAssigned = true
+            binding.btnConnect.requestFocus()
         }
     }
 
     private fun observeViewModel() {
         lifecycleScope.launch {
+            viewModel.deviceMacAddress.collectLatest { mac ->
+                if (mac.isNotBlank()) {
+                    binding.tvDeviceMac.text = mac
+                }
+            }
+        }
+
+        lifecycleScope.launch {
+            viewModel.savedServerUrl.collectLatest { savedUrl ->
+                if (savedUrl.isNotBlank() && binding.etServerUrl.text.isNullOrBlank()) {
+                    binding.etServerUrl.setText(savedUrl)
+                    updateHttpNotice(savedUrl)
+                    maybeUpdateInitialFocus()
+                }
+            }
+        }
+
+        lifecycleScope.launch {
+            viewModel.savedUsername.collectLatest { savedUser ->
+                if (savedUser.isNotBlank() && binding.etUsername.text.isNullOrBlank()) {
+                    binding.etUsername.setText(savedUser)
+                    maybeUpdateInitialFocus()
+                }
+            }
+        }
+
+        lifecycleScope.launch {
+            viewModel.savedPassword.collectLatest { savedPass ->
+                if (savedPass.isNotBlank() && binding.etPassword.text.isNullOrBlank()) {
+                    binding.etPassword.setText(savedPass)
+                    maybeUpdateInitialFocus()
+                }
+            }
+        }
+
+        lifecycleScope.launch {
             viewModel.uiState.collectLatest { state ->
                 when (state) {
                     is LoginUiState.Idle -> {
-                        progressBar.visibility = View.GONE
-                        tvStatus.visibility = View.GONE
-                        btnConnect.isEnabled = true
+                        binding.progressBar.visibility = View.GONE
+                        binding.tvStatus.visibility = View.GONE
+                        binding.btnConnect.isEnabled = true
                     }
                     is LoginUiState.Authenticating -> {
-                        progressBar.visibility = View.VISIBLE
-                        progressBar.isIndeterminate = true
-                        tvStatus.visibility = View.VISIBLE
-                        tvStatus.text = "در حال اعتبارسنجی اکانت..."
-                        btnConnect.isEnabled = false
+                        binding.progressBar.visibility = View.VISIBLE
+                        binding.progressBar.isIndeterminate = true
+                        binding.tvStatus.visibility = View.VISIBLE
+                        binding.tvStatus.text = getString(R.string.login_authenticating)
+                        binding.btnConnect.isEnabled = false
                     }
                     is LoginUiState.Syncing -> {
-                        progressBar.visibility = View.VISIBLE
-                        progressBar.isIndeterminate = false
-                        progressBar.progress = state.progress
-                        tvStatus.visibility = View.VISIBLE
-                        tvStatus.text = "${state.message} (${state.progress}%)"
-                        btnConnect.isEnabled = false
+                        binding.progressBar.visibility = View.VISIBLE
+                        binding.progressBar.isIndeterminate = false
+                        binding.progressBar.progress = state.progress
+                        binding.tvStatus.visibility = View.VISIBLE
+                        binding.tvStatus.text =
+                            getString(R.string.login_sync_progress, state.message, state.progress)
+                        binding.btnConnect.isEnabled = false
                     }
                     is LoginUiState.Success -> {
-                        progressBar.visibility = View.GONE
-                        tvStatus.visibility = View.VISIBLE
-                        tvStatus.text = "ورود موفقیت‌آمیز بود! در حال بارگذاری منو..."
+                        binding.progressBar.visibility = View.GONE
+                        binding.tvStatus.visibility = View.VISIBLE
+                        binding.tvStatus.text = getString(R.string.login_success)
 
                         val intent = Intent(this@LoginActivity, HomeActivity::class.java)
                         startActivity(intent)
                         finish()
                     }
                     is LoginUiState.Error -> {
-                        progressBar.visibility = View.GONE
-                        tvStatus.visibility = View.VISIBLE
-                        tvStatus.text = state.message
-                        btnConnect.isEnabled = true
+                        binding.progressBar.visibility = View.GONE
+                        binding.tvStatus.visibility = View.VISIBLE
+                        binding.tvStatus.text = state.message
+                        binding.btnConnect.isEnabled = true
                     }
                 }
             }

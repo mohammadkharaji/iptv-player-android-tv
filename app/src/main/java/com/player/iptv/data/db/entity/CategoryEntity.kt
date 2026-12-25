@@ -1,13 +1,16 @@
 package com.player.iptv.data.db.entity
 
 import androidx.room.Entity
-import androidx.room.PrimaryKey
 
-@Entity(tableName = "categories")
+@Entity(
+    tableName = "categories",
+    primaryKeys = ["categoryId", "type"],
+)
 data class CategoryEntity(
-    @PrimaryKey
     val categoryId: String,
     val categoryName: String,
     val type: String, // "live", "movie", "series"
-    val parentId: Int = 0
+    val parentId: Int = 0,
+    val syncGeneration: Long = 0L,
+    val isIranianPriority: Boolean = false,
 )

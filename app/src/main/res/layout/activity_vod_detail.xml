@@ -5,12 +5,16 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/bg_dark"
+    android:clipChildren="false"
+    android:clipToPadding="false"
     android:fillViewport="true"
     android:layoutDirection="rtl">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:clipChildren="false"
+        android:clipToPadding="false"
         android:orientation="vertical"
         android:paddingHorizontal="40dp"
         android:paddingVertical="28dp">
@@ -19,6 +23,8 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:clipChildren="false"
+            android:clipToPadding="false"
             android:orientation="horizontal">
 
             <!-- Poster with Rounded Corners -->
@@ -32,8 +38,8 @@
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:background="@drawable/bg_tv_card"
-                    android:scaleType="centerCrop"
-                    android:contentDescription="Poster" />
+                    android:contentDescription="@string/cd_poster"
+                    android:scaleType="centerCrop" />
 
                 <View
                     android:layout_width="match_parent"
@@ -47,6 +53,8 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="32dp"
                 android:layout_weight="1"
+                android:clipChildren="false"
+                android:clipToPadding="false"
                 android:orientation="vertical">
 
                 <!-- Title -->
@@ -105,7 +113,7 @@
                         android:layout_marginStart="12dp"
                         android:background="@drawable/bg_apple_badge"
                         android:textColor="@color/text_muted"
-                        android:textSize="11sp"
+                        android:textSize="12sp"
                         tools:text="میانگین ۵۰ دقیقه" />
                 </LinearLayout>
 
@@ -158,7 +166,7 @@
                         android:focusable="true"
                         android:gravity="center"
                         android:paddingHorizontal="28dp"
-                        android:text="پخش فیلم"
+                        android:text="@string/vod_play_movie"
                         android:textColor="#0B0D12"
                         android:textSize="15sp"
                         android:textStyle="bold"
@@ -176,7 +184,7 @@
                         android:focusable="true"
                         android:gravity="center"
                         android:paddingHorizontal="28dp"
-                        android:text="پخش از ابتدا"
+                        android:text="@string/vod_play_from_start"
                         android:textColor="#F5F7FA"
                         android:textSize="15sp"
                         android:visibility="gone"
@@ -195,7 +203,7 @@
                         android:focusable="true"
                         android:gravity="center"
                         android:paddingHorizontal="28dp"
-                        android:text="علاقه‌مندی‌ها"
+                        android:text="@string/favorites"
                         android:textColor="#F5F7FA"
                         android:textSize="15sp"
                         app:backgroundTint="@null" />
@@ -219,7 +227,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="10dp"
-                            android:text="در حال دریافت اطلاعات فصل‌ها و قسمت‌ها..."
+                            android:text="@string/vod_loading_series"
                             android:textColor="@color/text_muted"
                             android:textSize="13sp" />
                     </LinearLayout>
@@ -233,6 +241,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="24dp"
+            android:clipChildren="false"
+            android:clipToPadding="false"
             android:orientation="vertical"
             android:visibility="gone">
 
@@ -246,7 +256,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="فصل‌ها"
+                    android:text="@string/vod_seasons_title"
                     android:textColor="@color/text_primary"
                     android:textSize="18sp"
                     android:textStyle="bold" />
@@ -258,7 +268,7 @@
                     android:layout_marginStart="10dp"
                     android:background="@drawable/bg_apple_badge"
                     android:textColor="@color/accent_gold"
-                    android:textSize="11sp"
+                    android:textSize="12sp"
                     tools:text="۲ فصل" />
             </LinearLayout>
 
@@ -267,9 +277,12 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
+                android:clipChildren="false"
                 android:clipToPadding="false"
                 android:focusable="true"
                 android:orientation="horizontal"
+                android:paddingHorizontal="4dp"
+                android:paddingVertical="6dp"
                 app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager" />
 
             <!-- Episodes Row -->
@@ -284,10 +297,11 @@
                     android:id="@+id/tvEpisodesHeader"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="قسمت‌های فصل ۱"
+                    android:text="@string/vod_episodes_title"
                     android:textColor="@color/text_primary"
                     android:textSize="18sp"
-                    android:textStyle="bold" />
+                    android:textStyle="bold"
+                    tools:text="قسمت‌های فصل ۱" />
 
                 <TextView
                     android:id="@+id/tvEpisodesCountBadge"
@@ -296,22 +310,27 @@
                     android:layout_marginStart="10dp"
                     android:background="@drawable/bg_apple_badge"
                     android:textColor="@color/accent_primary"
-                    android:textSize="11sp"
+                    android:textSize="12sp"
                     tools:text="۶ قسمت" />
             </LinearLayout>
 
             <FrameLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp">
+                android:layout_marginTop="10dp"
+                android:clipChildren="false"
+                android:clipToPadding="false">
 
                 <androidx.recyclerview.widget.RecyclerView
                     android:id="@+id/rvEpisodes"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:clipChildren="false"
                     android:clipToPadding="false"
                     android:focusable="true"
                     android:orientation="horizontal"
+                    android:paddingHorizontal="4dp"
+                    android:paddingVertical="6dp"
                     app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager" />
 
                 <!-- Empty Episodes State -->
@@ -321,7 +340,7 @@
                     android:layout_height="wrap_content"
                     android:layout_gravity="center"
                     android:paddingVertical="32dp"
-                    android:text="هیچ قسمتی برای این فصل ثبت نشده است"
+                    android:text="@string/vod_episodes_empty_default"
                     android:textColor="@color/text_muted"
                     android:textSize="14sp"
                     android:visibility="gone" />

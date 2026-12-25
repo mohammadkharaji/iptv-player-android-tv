@@ -6,58 +6,51 @@ import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.view.LayoutInflater
 import android.view.Window
-import android.widget.TextView
-import androidx.appcompat.widget.AppCompatButton
 import com.player.iptv.R
+import com.player.iptv.databinding.DialogTvConfirmBinding
 
 object TvDialogHelper {
-
     fun showConfirmDialog(
         context: Context,
         icon: String,
         title: String,
         message: String,
-        confirmText: String = "تأیید",
+        confirmText: String? = null,
         confirmTextColor: Int? = null,
-        onConfirm: () -> Unit
+        onConfirm: () -> Unit,
     ) {
         val dialog = Dialog(context)
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
-        val view = LayoutInflater.from(context).inflate(R.layout.dialog_tv_confirm, null)
-        dialog.setContentView(view)
+        val binding = DialogTvConfirmBinding.inflate(LayoutInflater.from(context))
+        dialog.setContentView(binding.root)
 
         dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
 
-        val tvIcon = view.findViewById<TextView>(R.id.tvDialogIcon)
-        val tvTitle = view.findViewById<TextView>(R.id.tvDialogTitle)
-        val tvMessage = view.findViewById<TextView>(R.id.tvDialogMessage)
-        val btnCancel = view.findViewById<AppCompatButton>(R.id.btnDialogCancel)
-        val btnConfirm = view.findViewById<AppCompatButton>(R.id.btnDialogConfirm)
-
-        tvIcon.text = icon
-        tvTitle.text = title
-        tvMessage.text = message
-        btnConfirm.text = confirmText
+        binding.tvDialogIcon.text = icon
+        binding.tvDialogTitle.text = title
+        binding.tvDialogMessage.text = message
+        binding.btnDialogConfirm.text =
+            confirmText ?: context.getString(R.string.dialog_confirm_default)
         if (confirmTextColor != null) {
-            btnConfirm.setTextColor(confirmTextColor)
+            binding.btnDialogConfirm.setTextColor(confirmTextColor)
         }
 
-        TvFocusHelper.attachFocusAnimation(btnCancel, 1.06f)
-        TvFocusHelper.attachFocusAnimation(btnConfirm, 1.06f)
+        TvFocusHelper.attachFocusAnimation(binding.btnDialogCancel, 1.06f)
+        TvFocusHelper.attachFocusAnimation(binding.btnDialogConfirm, 1.06f)
 
-        btnCancel.setOnClickListener {
+        binding.btnDialogCancel.setOnClickListener {
             dialog.dismiss()
         }
 
-        btnConfirm.setOnClickListener {
+        binding.btnDialogConfirm.setOnClickListener {
             dialog.dismiss()
             onConfirm()
         }
 
         dialog.show()
 
-        btnCancel.post {
-            btnCancel.requestFocus()
+        binding.btnDialogCancel.post {
+            binding.btnDialogCancel.requestFocus()
         }
     }
 }

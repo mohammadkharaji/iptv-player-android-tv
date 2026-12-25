@@ -5,29 +5,25 @@ import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.View
-import android.widget.Button
-import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.annotation.OptIn
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.util.UnstableApi
 import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
 import coil.load
 import com.player.iptv.IptvApplication
 import com.player.iptv.R
 import com.player.iptv.core.constants.AppConstants
-import com.player.iptv.core.session.SessionManager
-import com.player.iptv.core.session.WatchProgressManager
-import com.player.iptv.core.update.AppUpdateManager
-import com.player.iptv.core.update.UpdateCheckResult
+import com.player.iptv.data.db.AppDatabase
 import com.player.iptv.data.db.entity.StreamEntity
-import com.player.iptv.data.repository.IptvRepository
-import com.player.iptv.data.repository.SyncProgress
+import com.player.iptv.databinding.ActivityHomeBinding
 import com.player.iptv.tv.TvChannelSyncScheduler
 import com.player.iptv.ui.live.LiveChannelsActivity
 import com.player.iptv.ui.player.PlayerActivity
@@ -37,83 +33,47 @@ import com.player.iptv.ui.tv.TvFocusHelper
 import com.player.iptv.ui.update.UpdateDialog
 import com.player.iptv.ui.vod.VodDetailActivity
 import com.player.iptv.ui.vod.VodListActivity
-import kotlinx.coroutines.Dispatchers
+import com.player.iptv.util.EpisodeQueueBuilder
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 class HomeActivity : AppCompatActivity() {
+    private lateinit var binding: ActivityHomeBinding
 
-    private lateinit var sessionManager: SessionManager
-    private lateinit var iptvRepository: IptvRepository
-    private lateinit var watchProgressManager: WatchProgressManager
-
-    // Header Controls
-    private lateinit var btnRefresh: Button
-    private lateinit var btnSettings: Button
-    private lateinit var btnExitApp: Button
-
-    // Hero Carousel Views
-    private lateinit var ivHeroBackdrop: ImageView
-    private lateinit var tvHeroBadge: TextView
-    private lateinit var tvHeroMeta: TextView
-    private lateinit var tvHeroTitle: TextView
-    private lateinit var btnHeroPlay: Button
-    private lateinit var btnHeroNext: Button
-    private lateinit var layoutHeroDots: LinearLayout
-
-    // Quick Nav Strip
-    private lateinit var cardLiveTv: View
-    private lateinit var cardMovies: View
-    private lateinit var cardSeries: View
-    private lateinit var cardFavorites: View
-    private lateinit var tvLiveCount: TextView
-    private lateinit var tvMovieCount: TextView
-    private lateinit var tvSeriesCount: TextView
-
-    // Horizontal Shelves
-    private lateinit var sectionContinueWatching: View
-    private lateinit var rvContinueWatching: RecyclerView
-    private lateinit var sectionRecentMovies: View
-    private lateinit var rvRecentMovies: RecyclerView
-    private lateinit var sectionRecentSeries: View
-    private lateinit var rvRecentSeries: RecyclerView
+    private val viewModel: HomeViewModel by lazy {
+        ViewModelProvider(
+            this,
+            HomeViewModel.factory((application as IptvApplication).container),
+        )[HomeViewModel::class.java]
+    }
 
     private lateinit var continueWatchingAdapter: HomePosterAdapter
     private lateinit var recentMoviesAdapter: HomePosterAdapter
     private lateinit var recentSeriesAdapter: HomePosterAdapter
 
-    private var heroItems: List<StreamEntity> = emptyList()
-    private var currentHeroIndex: Int = 0
     private var heroRotateJob: Job? = null
+    private var lastHeroBindingSignature: Triple<Int, Int, Int>? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_home)
-
-        sessionManager = SessionManager(this)
-        watchProgressManager = WatchProgressManager(this)
-        iptvRepository = IptvRepository(
-            (application as IptvApplication).database,
-            sessionManager
-        )
+        binding = ActivityHomeBinding.inflate(layoutInflater)
+        setContentView(binding.root)
 
         initViews()
         setupShelves()
         setupListeners()
-        observeCounts()
-        loadShelves()
-        refreshContinueWatching()
-        checkAndAutoSync()
-        checkForAppUpdate()
+        setupBackHandler()
+        observeViewModel()
+
+        viewModel.checkAndAutoSync(AppDatabase.needsResyncV2(this))
+        viewModel.checkForAppUpdate(force = false)
     }
 
     override fun onResume() {
         super.onResume()
-        refreshContinueWatching()
+        viewModel.onResume()
         startHeroAutoRotate()
     }
 
@@ -123,416 +83,361 @@ class HomeActivity : AppCompatActivity() {
     }
 
     private fun initViews() {
-        btnRefresh = findViewById(R.id.btnRefresh)
-        btnSettings = findViewById(R.id.btnSettings)
-        btnExitApp = findViewById(R.id.btnExitApp)
+        TvFocusHelper.attachButtonFocus(binding.btnRefresh)
+        TvFocusHelper.attachButtonFocus(binding.btnSettings)
+        TvFocusHelper.attachButtonFocus(binding.btnExitApp)
+        TvFocusHelper.attachButtonFocus(binding.btnHeroPlay)
+        TvFocusHelper.attachButtonFocus(binding.btnHeroNext)
 
-        ivHeroBackdrop = findViewById(R.id.ivHeroBackdrop)
-        tvHeroBadge = findViewById(R.id.tvHeroBadge)
-        tvHeroMeta = findViewById(R.id.tvHeroMeta)
-        tvHeroTitle = findViewById(R.id.tvHeroTitle)
-        btnHeroPlay = findViewById(R.id.btnHeroPlay)
-        btnHeroNext = findViewById(R.id.btnHeroNext)
-        layoutHeroDots = findViewById(R.id.layoutHeroDots)
+        TvFocusHelper.attachCardFocus(binding.cardLiveTv)
+        TvFocusHelper.attachCardFocus(binding.cardMovies)
+        TvFocusHelper.attachCardFocus(binding.cardSeries)
+        TvFocusHelper.attachCardFocus(binding.cardFavorites)
 
-        cardLiveTv = findViewById(R.id.cardLiveTv)
-        cardMovies = findViewById(R.id.cardMovies)
-        cardSeries = findViewById(R.id.cardSeries)
-        cardFavorites = findViewById(R.id.cardFavorites)
-
-        tvLiveCount = findViewById(R.id.tvLiveCount)
-        tvMovieCount = findViewById(R.id.tvMovieCount)
-        tvSeriesCount = findViewById(R.id.tvSeriesCount)
-
-        sectionContinueWatching = findViewById(R.id.sectionContinueWatching)
-        rvContinueWatching = findViewById(R.id.rvContinueWatching)
-        sectionRecentMovies = findViewById(R.id.sectionRecentMovies)
-        rvRecentMovies = findViewById(R.id.rvRecentMovies)
-        sectionRecentSeries = findViewById(R.id.sectionRecentSeries)
-        rvRecentSeries = findViewById(R.id.rvRecentSeries)
-
-        TvFocusHelper.attachButtonFocus(btnRefresh)
-        TvFocusHelper.attachButtonFocus(btnSettings)
-        TvFocusHelper.attachButtonFocus(btnExitApp)
-        TvFocusHelper.attachButtonFocus(btnHeroPlay)
-        TvFocusHelper.attachButtonFocus(btnHeroNext)
-
-        TvFocusHelper.attachCardFocus(cardLiveTv)
-        TvFocusHelper.attachCardFocus(cardMovies)
-        TvFocusHelper.attachCardFocus(cardSeries)
-        TvFocusHelper.attachCardFocus(cardFavorites)
-
-        btnHeroPlay.post {
-            btnHeroPlay.requestFocus()
+        binding.btnHeroPlay.post {
+            binding.btnHeroPlay.requestFocus()
         }
     }
 
     private fun setupShelves() {
-        continueWatchingAdapter = HomePosterAdapter(
-            onClick = { item -> openContinueWatchingItem(item.stream) }
-        )
-        rvContinueWatching.layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
-        rvContinueWatching.adapter = continueWatchingAdapter
+        continueWatchingAdapter =
+            HomePosterAdapter(
+                onClick = { item -> viewModel.openContinueWatchingItem(item.stream) },
+            )
+        binding.rvContinueWatching.layoutManager =
+            LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
+        binding.rvContinueWatching.adapter = continueWatchingAdapter
 
-        recentMoviesAdapter = HomePosterAdapter(
-            onClick = { item -> openVodDetail(item.stream) }
-        )
-        rvRecentMovies.layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
-        rvRecentMovies.adapter = recentMoviesAdapter
+        recentMoviesAdapter =
+            HomePosterAdapter(
+                onClick = { item -> openVodDetail(item.stream) },
+            )
+        binding.rvRecentMovies.layoutManager =
+            LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
+        binding.rvRecentMovies.adapter = recentMoviesAdapter
 
-        recentSeriesAdapter = HomePosterAdapter(
-            onClick = { item -> openVodDetail(item.stream) }
-        )
-        rvRecentSeries.layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
-        rvRecentSeries.adapter = recentSeriesAdapter
+        recentSeriesAdapter =
+            HomePosterAdapter(
+                onClick = { item -> openVodDetail(item.stream) },
+            )
+        binding.rvRecentSeries.layoutManager =
+            LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
+        binding.rvRecentSeries.adapter = recentSeriesAdapter
     }
 
     private fun setupListeners() {
-        btnHeroPlay.setOnClickListener {
-            val current = heroItems.getOrNull(currentHeroIndex)
+        binding.btnHeroPlay.setOnClickListener {
+            val state = viewModel.uiState.value
+            val current = state.heroItems.getOrNull(state.currentHeroIndex)
             if (current != null) {
                 openVodDetail(current)
             } else {
-                startActivity(Intent(this, VodListActivity::class.java).apply {
-                    putExtra(VodListActivity.EXTRA_CONTENT_TYPE, AppConstants.TYPE_MOVIE)
-                })
+                startActivity(
+                    Intent(this, VodListActivity::class.java).apply {
+                        putExtra(AppConstants.EXTRA_CONTENT_TYPE, AppConstants.TYPE_MOVIE)
+                    },
+                )
             }
         }
 
-        btnHeroNext.setOnClickListener {
-            if (heroItems.size > 1) {
-                currentHeroIndex = (currentHeroIndex + 1) % heroItems.size
-                bindHeroItem(heroItems[currentHeroIndex])
+        binding.btnHeroNext.setOnClickListener {
+            if (viewModel.uiState.value.heroItems.size > 1) {
+                viewModel.nextHero()
+                startHeroAutoRotate()
             }
         }
 
-        cardLiveTv.setOnClickListener {
+        binding.cardLiveTv.setOnClickListener {
             startActivity(Intent(this, LiveChannelsActivity::class.java))
         }
 
-        cardMovies.setOnClickListener {
-            startActivity(Intent(this, VodListActivity::class.java).apply {
-                putExtra(VodListActivity.EXTRA_CONTENT_TYPE, AppConstants.TYPE_MOVIE)
-            })
+        binding.cardMovies.setOnClickListener {
+            startActivity(
+                Intent(this, VodListActivity::class.java).apply {
+                    putExtra(AppConstants.EXTRA_CONTENT_TYPE, AppConstants.TYPE_MOVIE)
+                },
+            )
         }
 
-        cardSeries.setOnClickListener {
-            startActivity(Intent(this, VodListActivity::class.java).apply {
-                putExtra(VodListActivity.EXTRA_CONTENT_TYPE, AppConstants.TYPE_SERIES)
-            })
+        binding.cardSeries.setOnClickListener {
+            startActivity(
+                Intent(this, VodListActivity::class.java).apply {
+                    putExtra(AppConstants.EXTRA_CONTENT_TYPE, AppConstants.TYPE_SERIES)
+                },
+            )
         }
 
-        cardFavorites.setOnClickListener {
-            startActivity(Intent(this, LiveChannelsActivity::class.java).apply {
-                putExtra(LiveChannelsActivity.EXTRA_FILTER_FAVORITES, true)
-            })
+        binding.cardFavorites.setOnClickListener {
+            startActivity(
+                Intent(this, LiveChannelsActivity::class.java).apply {
+                    putExtra(AppConstants.EXTRA_FILTER_FAVORITES, true)
+                },
+            )
         }
 
-        btnSettings.setOnClickListener {
+        binding.btnSettings.setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
 
-        btnRefresh.setOnClickListener {
-            refreshData()
+        binding.btnRefresh.setOnClickListener {
+            viewModel.refreshData()
         }
 
-        btnExitApp.setOnClickListener {
+        binding.btnExitApp.setOnClickListener {
             performExitApp()
         }
     }
 
-    private fun observeCounts() {
-        val db = (application as IptvApplication).database
-
-        lifecycleScope.launch {
-            db.streamDao().observeStreamCountByType(AppConstants.TYPE_LIVE).collectLatest { count ->
-                tvLiveCount.text = "$count شبکه"
-            }
-        }
-
-        lifecycleScope.launch {
-            db.streamDao().observeStreamCountByType(AppConstants.TYPE_MOVIE).collectLatest { count ->
-                tvMovieCount.text = "$count فیلم"
-            }
-        }
-
-        lifecycleScope.launch {
-            db.streamDao().observeStreamCountByType(AppConstants.TYPE_SERIES).collectLatest { count ->
-                tvSeriesCount.text = "$count سریال"
-            }
-        }
+    private fun setupBackHandler() {
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    performExitApp()
+                }
+            },
+        )
     }
 
-    private fun loadShelves() {
-        val db = (application as IptvApplication).database
+    private fun observeViewModel() {
         lifecycleScope.launch {
-            val (recentMovies, recentSeries) = withContext(Dispatchers.IO) {
-                val movies = db.streamDao().getRecentStreamsWithPoster(AppConstants.TYPE_MOVIE, 15)
-                val series = db.streamDao().getRecentStreamsWithPoster(AppConstants.TYPE_SERIES, 15)
-                movies to series
-            }
-
-            if (recentMovies.isNotEmpty()) {
-                sectionRecentMovies.visibility = View.VISIBLE
-                recentMoviesAdapter.submitList(recentMovies.map { HomePosterItem(it) })
-            } else {
-                sectionRecentMovies.visibility = View.GONE
-            }
-
-            if (recentSeries.isNotEmpty()) {
-                sectionRecentSeries.visibility = View.VISIBLE
-                recentSeriesAdapter.submitList(recentSeries.map { HomePosterItem(it) })
-            } else {
-                sectionRecentSeries.visibility = View.GONE
-            }
-
-            // Build interleaved hero carousel items (up to 6 featured recent movies & series)
-            val featured = mutableListOf<StreamEntity>()
-            val maxPairs = 3
-            for (i in 0 until maxPairs) {
-                recentMovies.getOrNull(i)?.let { featured.add(it) }
-                recentSeries.getOrNull(i)?.let { featured.add(it) }
-            }
-            heroItems = featured
-            if (heroItems.isNotEmpty()) {
-                currentHeroIndex = currentHeroIndex.coerceIn(0, heroItems.lastIndex)
-                bindHeroItem(heroItems[currentHeroIndex])
-                btnHeroNext.visibility = if (heroItems.size > 1) View.VISIBLE else View.GONE
-                startHeroAutoRotate()
-            } else {
-                btnHeroNext.visibility = View.GONE
-                layoutHeroDots.removeAllViews()
-            }
-        }
-    }
-
-    private fun refreshContinueWatching() {
-        val db = (application as IptvApplication).database
-        lifecycleScope.launch {
-            val items = withContext(Dispatchers.IO) {
-                val movieIds = watchProgressManager.getLastSeenIds(AppConstants.TYPE_MOVIE)
-                val seriesIds = watchProgressManager.getLastSeenIds(AppConstants.TYPE_SERIES)
-                val combinedIds = (movieIds + seriesIds).distinct()
-                if (combinedIds.isEmpty()) return@withContext emptyList<HomePosterItem>()
-
-                val streamMap = db.streamDao().getStreamsByIds(combinedIds).associateBy { it.streamId }
-                val candidates = mutableListOf<Pair<Long, HomePosterItem>>()
-
-                for (id in movieIds) {
-                    val stream = streamMap[id] ?: continue
-                    val status = watchProgressManager.getWatchStatus(id)
-                    if (status.isInProgress) {
-                        val ts = watchProgressManager.getLastSeenTimestamp(AppConstants.TYPE_MOVIE, id)
-                        candidates.add(
-                            ts to HomePosterItem(
-                                stream = stream,
-                                progressPercent = status.progressPercent,
-                                subtitle = "${status.progressPercent}٪ تماشا شده"
-                            )
-                        )
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    viewModel.uiState.collect { state ->
+                        renderUiState(state)
                     }
                 }
-
-                for (id in seriesIds) {
-                    val stream = streamMap[id] ?: continue
-                    val lastEp = watchProgressManager.getLastEpisode(id) ?: continue
-                    val epStatus = watchProgressManager.getWatchStatus(lastEp.episodeId)
-                    val ts = watchProgressManager.getLastSeenTimestamp(AppConstants.TYPE_SERIES, id)
-                    val progress = if (epStatus.isInProgress) epStatus.progressPercent else if (epStatus.isWatched) 100 else 10
-                    candidates.add(
-                        ts to HomePosterItem(
-                            stream = stream,
-                            progressPercent = progress,
-                            subtitle = lastEp.title.ifBlank { "ادامه سریال" }
-                        )
-                    )
+                launch {
+                    viewModel.events.collect { event ->
+                        handleEvent(event)
+                    }
                 }
-
-                candidates
-                    .sortedByDescending { it.first }
-                    .take(15)
-                    .map { it.second }
-            }
-
-            if (items.isNotEmpty()) {
-                sectionContinueWatching.visibility = View.VISIBLE
-                continueWatchingAdapter.submitList(items)
-            } else {
-                sectionContinueWatching.visibility = View.GONE
-                continueWatchingAdapter.submitList(emptyList())
             }
         }
     }
 
-    private fun bindHeroItem(stream: StreamEntity) {
+    private fun renderUiState(state: HomeUiState) {
+        binding.tvLiveCount.text = getString(R.string.home_live_count, state.liveCount)
+        binding.tvMovieCount.text = getString(R.string.home_movie_count, state.movieCount)
+        binding.tvSeriesCount.text = getString(R.string.home_series_count, state.seriesCount)
+        binding.btnRefresh.isEnabled = !state.isSyncing
+
+        if (state.continueWatching.isNotEmpty()) {
+            binding.sectionContinueWatching.visibility = View.VISIBLE
+            continueWatchingAdapter.submitList(state.continueWatching)
+        } else {
+            binding.sectionContinueWatching.visibility = View.GONE
+            continueWatchingAdapter.submitList(emptyList())
+        }
+
+        if (state.recentMovies.isNotEmpty()) {
+            binding.sectionRecentMovies.visibility = View.VISIBLE
+            recentMoviesAdapter.submitList(state.recentMovies)
+        } else {
+            binding.sectionRecentMovies.visibility = View.GONE
+            recentMoviesAdapter.submitList(emptyList())
+        }
+
+        if (state.recentSeries.isNotEmpty()) {
+            binding.sectionRecentSeries.visibility = View.VISIBLE
+            recentSeriesAdapter.submitList(state.recentSeries)
+        } else {
+            binding.sectionRecentSeries.visibility = View.GONE
+            recentSeriesAdapter.submitList(emptyList())
+        }
+
+        val heroItems = state.heroItems
+        if (heroItems.isNotEmpty()) {
+            val safeIndex = state.currentHeroIndex.coerceIn(0, heroItems.lastIndex)
+            val currentHero = heroItems[safeIndex]
+            binding.btnHeroNext.visibility = if (heroItems.size > 1) View.VISIBLE else View.GONE
+            val signature = Triple(currentHero.streamId, safeIndex, heroItems.size)
+            if (lastHeroBindingSignature != signature) {
+                lastHeroBindingSignature = signature
+                bindHeroItem(currentHero, heroItems.size, safeIndex)
+                if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && heroRotateJob?.isActive != true) {
+                    startHeroAutoRotate()
+                }
+            }
+        } else {
+            lastHeroBindingSignature = null
+            binding.btnHeroNext.visibility = View.GONE
+            if (binding.layoutHeroDots.childCount > 0) {
+                binding.layoutHeroDots.removeAllViews()
+            }
+            heroRotateJob?.cancel()
+        }
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun handleEvent(event: HomeEvent) {
+        when (event) {
+            is HomeEvent.ShowToast -> {
+                Toast.makeText(this, event.message, Toast.LENGTH_SHORT).show()
+            }
+            is HomeEvent.AvailableUpdate -> {
+                if (!isFinishing && !isDestroyed) {
+                    val container = (application as IptvApplication).container
+                    UpdateDialog.show(
+                        activity = this,
+                        updateManager = container.appUpdateManager,
+                        info = event.info,
+                        isManualCheck = false,
+                    )
+                }
+            }
+            is HomeEvent.LaunchPlayer -> {
+                val intent =
+                    Intent(this, PlayerActivity::class.java).apply {
+                        putExtra(AppConstants.EXTRA_STREAM_ID, event.streamId)
+                        putExtra(AppConstants.EXTRA_STREAM_NAME, event.streamName)
+                        putExtra(AppConstants.EXTRA_STREAM_URL, event.streamUrl)
+                        putExtra(AppConstants.EXTRA_STREAM_TYPE, event.streamType)
+                        putExtra(AppConstants.EXTRA_START_FROM_ZERO, event.startFromZero)
+                        if (event.seriesId != null) {
+                            EpisodeQueueBuilder.applyToIntent(this, event.seriesId, event.queue)
+                        }
+                    }
+                startActivity(intent)
+            }
+            is HomeEvent.LaunchVodDetail -> {
+                openVodDetail(event.stream)
+            }
+            HomeEvent.SyncSucceeded -> {
+                AppDatabase.clearNeedsResyncV2(this)
+                TvChannelSyncScheduler.enqueueImmediateSync(this)
+            }
+        }
+    }
+
+    private fun bindHeroItem(
+        stream: StreamEntity,
+        totalCount: Int,
+        activeIndex: Int,
+    ) {
         val isSeries = stream.streamType == AppConstants.TYPE_SERIES
-        tvHeroBadge.text = if (isSeries) "سریال جدید" else "فیلم جدید"
-        tvHeroTitle.text = stream.name
+        binding.tvHeroBadge.text =
+            getString(
+                if (isSeries) R.string.home_hero_new_series else R.string.home_hero_new_movie,
+            )
+        binding.tvHeroTitle.text = stream.name
 
         val cleanRating = stream.rating?.trim()
-        val typeLabel = if (isSeries) "سریال" else "فیلم سینمایی"
-        tvHeroMeta.text = if (!cleanRating.isNullOrEmpty() && cleanRating != "0" && cleanRating != "0.0") {
-            "★ $cleanRating  •  $typeLabel"
-        } else {
-            "پیشنهاد ویژه  •  $typeLabel"
-        }
+        val typeLabel =
+            getString(
+                if (isSeries) R.string.home_hero_type_series else R.string.home_hero_type_movie,
+            )
+        binding.tvHeroMeta.text =
+            if (!cleanRating.isNullOrEmpty() && cleanRating != "0" && cleanRating != "0.0") {
+                getString(R.string.home_hero_meta_rating, cleanRating, typeLabel)
+            } else {
+                getString(R.string.home_hero_meta_featured, typeLabel)
+            }
 
         val fallbackArt = if (isSeries) R.drawable.art_apple_series else R.drawable.art_apple_movies
         if (!stream.streamIcon.isNullOrBlank()) {
-            ivHeroBackdrop.load(stream.streamIcon) {
+            binding.ivHeroBackdrop.load(stream.streamIcon) {
                 crossfade(350)
                 error(fallbackArt)
             }
         } else {
-            ivHeroBackdrop.setImageResource(fallbackArt)
+            binding.ivHeroBackdrop.setImageResource(fallbackArt)
         }
 
-        renderHeroDots()
+        renderHeroDots(totalCount, activeIndex)
     }
 
-    private fun renderHeroDots() {
-        layoutHeroDots.removeAllViews()
-        if (heroItems.size <= 1) return
+    private fun renderHeroDots(
+        count: Int,
+        activeIndex: Int,
+    ) {
+        if (count <= 1) {
+            if (binding.layoutHeroDots.childCount > 0) {
+                binding.layoutHeroDots.removeAllViews()
+            }
+            return
+        }
 
         val density = resources.displayMetrics.density
         val activeColor = ContextCompat.getColor(this, R.color.accent_primary)
         val inactiveColor = Color.parseColor("#59FFFFFF")
+        val activeWidth = (22 * density).toInt()
+        val inactiveWidth = (7 * density).toInt()
+        val dotHeight = (7 * density).toInt()
+        val marginStartPx = (5 * density).toInt()
+        val cornerRadiusPx = 4f * density
 
-        heroItems.indices.forEach { index ->
-            val isActive = index == currentHeroIndex
-            val dot = View(this).apply {
-                val w = ((if (isActive) 22 else 7) * density).toInt()
-                val h = (7 * density).toInt()
-                layoutParams = LinearLayout.LayoutParams(w, h).apply {
-                    marginStart = (5 * density).toInt()
-                }
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = 4f * density
-                    setColor(if (isActive) activeColor else inactiveColor)
-                }
+        if (binding.layoutHeroDots.childCount != count) {
+            binding.layoutHeroDots.removeAllViews()
+            repeat(count) {
+                val dot =
+                    View(this).apply {
+                        layoutParams =
+                            LinearLayout.LayoutParams(inactiveWidth, dotHeight).apply {
+                                marginStart = marginStartPx
+                            }
+                        background =
+                            GradientDrawable().apply {
+                                shape = GradientDrawable.RECTANGLE
+                                cornerRadius = cornerRadiusPx
+                                setColor(inactiveColor)
+                            }
+                    }
+                binding.layoutHeroDots.addView(dot)
             }
-            layoutHeroDots.addView(dot)
+        }
+
+        for (index in 0 until count) {
+            val dot = binding.layoutHeroDots.getChildAt(index)
+            val isActive = index == activeIndex
+            val targetWidth = if (isActive) activeWidth else inactiveWidth
+            val lp = dot.layoutParams as? LinearLayout.LayoutParams
+            if (lp != null && lp.width != targetWidth) {
+                lp.width = targetWidth
+                dot.layoutParams = lp
+            }
+            (dot.background as? GradientDrawable)?.setColor(
+                if (isActive) activeColor else inactiveColor,
+            )
         }
     }
 
     private fun startHeroAutoRotate() {
         heroRotateJob?.cancel()
-        if (heroItems.size <= 1) return
-        heroRotateJob = lifecycleScope.launch {
-            while (isActive) {
-                delay(8_000L)
-                if (!btnHeroPlay.hasFocus() && !btnHeroNext.hasFocus() && heroItems.size > 1) {
-                    currentHeroIndex = (currentHeroIndex + 1) % heroItems.size
-                    bindHeroItem(heroItems[currentHeroIndex])
-                }
-            }
-        }
-    }
-
-    private fun openVodDetail(stream: StreamEntity) {
-        val intent = Intent(this, VodDetailActivity::class.java).apply {
-            putExtra(VodDetailActivity.EXTRA_STREAM_ID, stream.streamId)
-            putExtra(VodDetailActivity.EXTRA_STREAM_NAME, stream.name)
-            putExtra(VodDetailActivity.EXTRA_STREAM_ICON, stream.streamIcon)
-            putExtra(VodDetailActivity.EXTRA_STREAM_TYPE, stream.streamType)
-            putExtra(VodDetailActivity.EXTRA_CONTAINER, stream.containerExtension)
-        }
-        startActivity(intent)
-    }
-
-    @OptIn(UnstableApi::class)
-    private fun openContinueWatchingItem(stream: StreamEntity) {
-        if (stream.streamType == AppConstants.TYPE_SERIES) {
-            val lastEp = watchProgressManager.getLastEpisode(stream.streamId)
-            if (lastEp != null) {
-                val url = sessionManager.buildSeriesStreamUrl(lastEp.episodeId, lastEp.containerExt)
-                val intent = Intent(this, PlayerActivity::class.java).apply {
-                    putExtra(PlayerActivity.EXTRA_STREAM_ID, lastEp.episodeId)
-                    putExtra(PlayerActivity.EXTRA_STREAM_NAME, lastEp.title.ifBlank { stream.name })
-                    putExtra(PlayerActivity.EXTRA_STREAM_URL, url)
-                    putExtra(PlayerActivity.EXTRA_STREAM_TYPE, AppConstants.TYPE_SERIES)
-                    putExtra(PlayerActivity.EXTRA_START_FROM_ZERO, false)
-                }
-                startActivity(intent)
-            } else {
-                openVodDetail(stream)
-            }
-        } else {
-            val ext = stream.containerExtension?.ifBlank { "mp4" } ?: "mp4"
-            val url = sessionManager.buildVodStreamUrl(stream.streamId, ext)
-            val intent = Intent(this, PlayerActivity::class.java).apply {
-                putExtra(PlayerActivity.EXTRA_STREAM_ID, stream.streamId)
-                putExtra(PlayerActivity.EXTRA_STREAM_NAME, stream.name)
-                putExtra(PlayerActivity.EXTRA_STREAM_URL, url)
-                putExtra(PlayerActivity.EXTRA_STREAM_TYPE, AppConstants.TYPE_MOVIE)
-                putExtra(PlayerActivity.EXTRA_START_FROM_ZERO, false)
-            }
-            startActivity(intent)
-        }
-    }
-
-    private fun checkAndAutoSync() {
-        val db = (application as IptvApplication).database
-        lifecycleScope.launch {
-            val count = db.categoryDao().getCategoriesCount()
-            if (count == 0) {
-                refreshData()
-            }
-        }
-    }
-
-    private fun checkForAppUpdate() {
-        val updateManager = AppUpdateManager(this)
-        lifecycleScope.launch {
-            val result = updateManager.checkForUpdate(force = false)
-            if (result is UpdateCheckResult.Available && !isFinishing && !isDestroyed) {
-                UpdateDialog.show(
-                    activity = this@HomeActivity,
-                    updateManager = updateManager,
-                    info = result.info,
-                    isManualCheck = false
-                )
-            }
-        }
-    }
-
-    private fun refreshData() {
-        Toast.makeText(this, "در حال به‌روزرسانی محتوا...", Toast.LENGTH_SHORT).show()
-        lifecycleScope.launch {
-            iptvRepository.syncAll { progress ->
-                runOnUiThread {
-                    when (progress) {
-                        is SyncProgress.Completed -> {
-                            TvChannelSyncScheduler.enqueueImmediateSync(this@HomeActivity)
-                            loadShelves()
-                            Toast.makeText(this@HomeActivity, "همگام‌سازی انجام شد", Toast.LENGTH_SHORT).show()
-                        }
-                        is SyncProgress.Failed -> {
-                            Toast.makeText(this@HomeActivity, "خطا: ${progress.error}", Toast.LENGTH_SHORT).show()
-                        }
-                        else -> {}
+        if (viewModel.uiState.value.heroItems.size <= 1) return
+        heroRotateJob =
+            lifecycleScope.launch {
+                while (isActive) {
+                    delay(AppConstants.HERO_ROTATE_INTERVAL_MS)
+                    if (!binding.btnHeroNext.hasFocus() && viewModel.uiState.value.heroItems.size > 1) {
+                        viewModel.nextHero()
                     }
                 }
             }
-        }
+    }
+
+    private fun openVodDetail(stream: StreamEntity) {
+        val intent =
+            Intent(this, VodDetailActivity::class.java).apply {
+                putExtra(AppConstants.EXTRA_STREAM_ID, stream.streamId)
+                putExtra(AppConstants.EXTRA_STREAM_NAME, stream.name)
+                putExtra(AppConstants.EXTRA_STREAM_ICON, stream.streamIcon)
+                putExtra(AppConstants.EXTRA_STREAM_TYPE, stream.streamType)
+                putExtra(AppConstants.EXTRA_CONTAINER, stream.containerExtension)
+            }
+        startActivity(intent)
     }
 
     private fun performExitApp() {
         TvDialogHelper.showConfirmDialog(
             context = this,
             icon = "⏻",
-            title = "خروج از برنامه",
-            message = "آیا می‌خواهید از برنامه E&M Player Pro خارج شوید؟",
-            confirmText = "خروج از برنامه",
-            confirmTextColor = getColor(R.color.accent_orange)
+            title = getString(R.string.home_exit_title),
+            message = getString(R.string.home_exit_message),
+            confirmText = getString(R.string.home_exit_confirm),
+            confirmTextColor = getColor(R.color.accent_orange),
         ) {
             finishAffinity()
         }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
-        performExitApp()
     }
 }

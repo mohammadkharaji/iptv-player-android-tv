@@ -3,117 +3,184 @@ package com.player.iptv.ui.vod
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ImageView
-import android.widget.TextView
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
+import coil.dispose
 import coil.load
 import com.player.iptv.R
 import com.player.iptv.data.model.EpisodeModel
+import com.player.iptv.databinding.ItemTvEpisodeCardBinding
 import com.player.iptv.ui.tv.TvFocusHelper
 
+data class EpisodeUiModel(
+    val episode: EpisodeModel,
+    val resolvedThumbUrl: String?,
+    val isWatched: Boolean,
+    val isInProgress: Boolean,
+    val progressPercent: Int,
+)
+
 class EpisodeAdapter(
-    private val defaultCoverUrl: String?,
-    private val onEpisodeClick: (EpisodeModel) -> Unit
-) : RecyclerView.Adapter<EpisodeAdapter.ViewHolder>() {
-
-    private val episodes = mutableListOf<EpisodeModel>()
-
-    fun submitList(list: List<EpisodeModel>) {
-        episodes.clear()
-        episodes.addAll(list)
-        notifyDataSetChanged()
+    private val onEpisodeClick: (EpisodeModel) -> Unit,
+) : ListAdapter<EpisodeUiModel, EpisodeAdapter.ViewHolder>(DIFF_CALLBACK) {
+    override fun onCreateViewHolder(
+        parent: ViewGroup,
+        viewType: Int,
+    ): ViewHolder {
+        val binding =
+            ItemTvEpisodeCardBinding.inflate(
+                LayoutInflater.from(parent.context),
+                parent,
+                false,
+            )
+        return ViewHolder(binding)
     }
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
-        val view = LayoutInflater.from(parent.context)
-            .inflate(R.layout.item_tv_episode_card, parent, false)
-        return ViewHolder(view)
+    override fun onBindViewHolder(
+        holder: ViewHolder,
+        position: Int,
+    ) {
+        holder.bind(getItem(position))
     }
 
-    override fun onBindViewHolder(holder: ViewHolder, position: Int) {
-        holder.bind(episodes[position])
+    override fun onBindViewHolder(
+        holder: ViewHolder,
+        position: Int,
+        payloads: MutableList<Any>,
+    ) {
+        if (payloads.contains(PAYLOAD_WATCH_STATUS)) {
+            holder.bindWatchStatus(getItem(position))
+            return
+        }
+        super.onBindViewHolder(holder, position, payloads)
     }
 
-    override fun getItemCount(): Int = episodes.size
-
-    inner class ViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
-        private val ivThumb: ImageView = itemView.findViewById(R.id.ivEpisodeThumb)
-        private val tvDuration: TextView = itemView.findViewById(R.id.tvEpisodeDuration)
-        private val tvEpisodeNumBadge: TextView = itemView.findViewById(R.id.tvEpisodeNumBadge)
-        private val tvWatchedBadge: TextView = itemView.findViewById(R.id.tvEpisodeWatchedBadge)
-        private val pbProgress: android.widget.ProgressBar = itemView.findViewById(R.id.pbEpisodeProgress)
-        private val tvTitle: TextView = itemView.findViewById(R.id.tvEpisodeTitle)
-        private val tvPlot: TextView = itemView.findViewById(R.id.tvEpisodePlot)
-        private val watchProgressManager = com.player.iptv.core.session.WatchProgressManager(itemView.context)
-
+    inner class ViewHolder(
+        private val binding: ItemTvEpisodeCardBinding,
+    ) : RecyclerView.ViewHolder(binding.root) {
         init {
-            TvFocusHelper.attachFocusAnimation(itemView, 1.06f)
+            TvFocusHelper.attachFocusAnimation(binding.root, 1.06f)
         }
 
-        fun bind(episode: EpisodeModel) {
+        fun bind(uiModel: EpisodeUiModel) {
+            val episode = uiModel.episode
             val epInfo = episode.info
 
             // Title
-            tvTitle.text = episode.title.takeIf { it.isNotBlank() } ?: "قسمت ${episode.episodeNum}"
-            tvEpisodeNumBadge.text = "E%02d".format(episode.episodeNum)
+            val context = binding.root.context
+            binding.tvEpisodeTitle.text = episode.title?.takeIf { it.isNotBlank() }
+                ?: context.getString(R.string.episode_number_title, episode.episodeNum)
+            binding.tvEpisodeNumBadge.text =
+                context.getString(R.string.episode_number_badge, episode.episodeNum)
 
             // Duration
             val dur = epInfo?.duration?.takeIf { it.isNotBlank() }
             if (dur != null) {
-                tvDuration.visibility = View.VISIBLE
-                tvDuration.text = dur
+                binding.tvEpisodeDuration.visibility = View.VISIBLE
+                binding.tvEpisodeDuration.text = dur
             } else {
-                tvDuration.visibility = View.GONE
+                binding.tvEpisodeDuration.visibility = View.GONE
             }
 
             // Plot
             val plot = epInfo?.plot?.takeIf { it.isNotBlank() }
             if (plot != null) {
-                tvPlot.visibility = View.VISIBLE
-                tvPlot.text = plot
+                binding.tvEpisodePlot.visibility = View.VISIBLE
+                binding.tvEpisodePlot.text = plot
             } else {
-                tvPlot.visibility = View.GONE
+                binding.tvEpisodePlot.visibility = View.GONE
             }
 
             // Image
-            val imgUrl = epInfo?.movieImage?.takeIf { it.isNotBlank() } ?: defaultCoverUrl
+            val imgUrl = uiModel.resolvedThumbUrl
             if (!imgUrl.isNullOrEmpty()) {
-                ivThumb.load(imgUrl) {
+                binding.ivEpisodeThumb.load(imgUrl) {
+                    size(568, 300)
                     crossfade(true)
                     placeholder(R.drawable.bg_tv_card)
                     error(R.drawable.bg_tv_card)
                 }
             } else {
-                ivThumb.setImageResource(R.drawable.bg_tv_card)
+                binding.ivEpisodeThumb.dispose()
+                binding.ivEpisodeThumb.setImageResource(R.drawable.bg_tv_card)
             }
 
-            // Watch Progress & Watched Indicator
-            val epId = episode.id.toIntOrNull() ?: -1
-            val watchStatus = watchProgressManager.getWatchStatus(epId)
-            when {
-                watchStatus.isWatched -> {
-                    tvWatchedBadge.visibility = View.VISIBLE
-                    tvWatchedBadge.text = "✓ دیده شده"
-                    tvWatchedBadge.setTextColor(itemView.context.getColor(R.color.accent_emerald))
-                    pbProgress.visibility = View.VISIBLE
-                    pbProgress.progress = 100
-                }
-                watchStatus.isInProgress -> {
-                    tvWatchedBadge.visibility = View.VISIBLE
-                    tvWatchedBadge.text = "ادامه پخش (${watchStatus.progressPercent}%)"
-                    tvWatchedBadge.setTextColor(itemView.context.getColor(R.color.accent_gold))
-                    pbProgress.visibility = View.VISIBLE
-                    pbProgress.progress = watchStatus.progressPercent
-                }
-                else -> {
-                    tvWatchedBadge.visibility = View.GONE
-                    pbProgress.visibility = View.GONE
-                }
-            }
+            bindWatchStatus(uiModel)
 
-            itemView.setOnClickListener {
+            binding.root.setOnClickListener {
                 onEpisodeClick(episode)
             }
         }
+
+        fun bindWatchStatus(uiModel: EpisodeUiModel) {
+            val context = binding.root.context
+            when {
+                uiModel.isWatched -> {
+                    binding.tvEpisodeWatchedBadge.visibility = View.VISIBLE
+                    binding.tvEpisodeWatchedBadge.text =
+                        context.getString(R.string.episode_watched_badge)
+                    binding.tvEpisodeWatchedBadge.setTextColor(context.getColor(R.color.accent_emerald))
+                    binding.pbEpisodeProgress.visibility = View.VISIBLE
+                    binding.pbEpisodeProgress.progress = 100
+                }
+                uiModel.isInProgress -> {
+                    binding.tvEpisodeWatchedBadge.visibility = View.VISIBLE
+                    binding.tvEpisodeWatchedBadge.text =
+                        context.getString(
+                            R.string.episode_in_progress_badge,
+                            uiModel.progressPercent,
+                        )
+                    binding.tvEpisodeWatchedBadge.setTextColor(context.getColor(R.color.accent_gold))
+                    binding.pbEpisodeProgress.visibility = View.VISIBLE
+                    binding.pbEpisodeProgress.progress = uiModel.progressPercent
+                }
+                else -> {
+                    binding.tvEpisodeWatchedBadge.visibility = View.GONE
+                    binding.pbEpisodeProgress.visibility = View.GONE
+                }
+            }
+        }
+    }
+
+    companion object {
+        const val PAYLOAD_WATCH_STATUS = "payload_watch_status"
+
+        private val DIFF_CALLBACK =
+            object : DiffUtil.ItemCallback<EpisodeUiModel>() {
+                override fun areItemsTheSame(
+                    oldItem: EpisodeUiModel,
+                    newItem: EpisodeUiModel,
+                ): Boolean {
+                    val oldId = oldItem.episode.id
+                    val newId = newItem.episode.id
+                    return if (!oldId.isNullOrBlank() && !newId.isNullOrBlank()) {
+                        oldId == newId
+                    } else {
+                        oldItem.episode.season == newItem.episode.season &&
+                            oldItem.episode.episodeNum == newItem.episode.episodeNum
+                    }
+                }
+
+                override fun areContentsTheSame(
+                    oldItem: EpisodeUiModel,
+                    newItem: EpisodeUiModel,
+                ): Boolean = oldItem == newItem
+
+                override fun getChangePayload(
+                    oldItem: EpisodeUiModel,
+                    newItem: EpisodeUiModel,
+                ): Any? {
+                    val onlyWatchStatusChanged =
+                        oldItem.episode == newItem.episode &&
+                            oldItem.resolvedThumbUrl == newItem.resolvedThumbUrl &&
+                            (
+                                oldItem.isWatched != newItem.isWatched ||
+                                    oldItem.isInProgress != newItem.isInProgress ||
+                                    oldItem.progressPercent != newItem.progressPercent
+                            )
+                    return if (onlyWatchStatusChanged) PAYLOAD_WATCH_STATUS else null
+                }
+            }
     }
 }
