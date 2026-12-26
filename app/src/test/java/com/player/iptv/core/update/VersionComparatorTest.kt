@@ -30,12 +30,13 @@ class VersionComparatorTest {
     }
 
     @Test
-    fun parseSegments_andComparison_stripPreReleaseAndBuildMetadata() {
+    fun parseSegments_andComparison_handleSemVerPreReleaseAndBuildMetadata() {
         assertEquals(listOf(1, 2, 0), VersionComparator.parseSegments("v1.2.0-beta.1"))
         assertEquals(listOf(1, 2, 0), VersionComparator.parseSegments("V1.2.0+build5"))
 
-        // Existing semantics treat 1.2.0 and 1.2.0-beta.1 as equal numeric segments
-        assertFalse(VersionComparator.isRemoteVersionNewer("1.2.0", "1.2.0-beta.1"))
+        // Per SemVer, a stable release is newer than a pre-release with the same core version
+        assertTrue(VersionComparator.isRemoteVersionNewer("1.2.0", "1.2.0-beta.1"))
+        assertTrue(VersionComparator.isRemoteVersionNewer("1.2.0-beta.2", "1.2.0-beta.1"))
         assertFalse(VersionComparator.isRemoteVersionNewer("1.2.0-beta.2", "1.2.0"))
         assertTrue(VersionComparator.isRemoteVersionNewer("1.2.1-rc1", "1.2.0"))
         assertTrue(VersionComparator.isRemoteVersionNewer("1.2.1+build5", "1.2.0"))

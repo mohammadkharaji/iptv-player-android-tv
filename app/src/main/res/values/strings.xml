@@ -6,7 +6,7 @@
     <string name="default_mac_placeholder" translatable="false">00:1A:79:00:00:00</string>
     <string name="player_time_zero" translatable="false">00:00</string>
     <string name="episode_number_badge" translatable="false">E%1$02d</string>
-    <string name="update_version_comparison" translatable="false">v%1$s  ←  v%2$s</string>
+    <string name="update_version_comparison">v%1$s  →  v%2$s</string>
 
     <!-- Shared Navigation, Categories & Common Actions -->
     <string name="live_tv">Live TV</string>

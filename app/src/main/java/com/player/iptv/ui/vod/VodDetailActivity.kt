@@ -124,6 +124,7 @@ class VodDetailActivity : AppCompatActivity() {
             LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
         (binding.rvEpisodes.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
         binding.rvEpisodes.adapter = episodeAdapter
+        binding.btnPlayVod.requestFocus()
     }
 
     private fun observeViewModel() {
@@ -146,7 +147,10 @@ class VodDetailActivity : AppCompatActivity() {
     private fun renderUiState(state: VodDetailUiState) {
         binding.tvDetailTitle.text = state.title
         if (state.ratingText.isNotEmpty()) {
+            binding.tvDetailRating.visibility = View.VISIBLE
             binding.tvDetailRating.text = state.ratingText
+        } else {
+            binding.tvDetailRating.visibility = View.GONE
         }
         if (!state.yearText.isNullOrEmpty()) {
             binding.tvDetailYear.visibility = View.VISIBLE
@@ -189,28 +193,34 @@ class VodDetailActivity : AppCompatActivity() {
                 if (state.isSeriesLoading) View.VISIBLE else View.GONE
 
             if (state.seasons.isNotEmpty()) {
+                binding.tvTotalSeasonsBadge.visibility = View.VISIBLE
                 binding.tvTotalSeasonsBadge.text =
                     getString(R.string.vod_seasons_count, state.seasons.size)
                 if (state.seasons != lastSubmittedSeasons) {
                     lastSubmittedSeasons = state.seasons
                     seasonAdapter.submitList(state.seasons)
                     state.selectedSeasonNumber?.let { seasonAdapter.setSelectedSeasonNumber(it) }
-                    if (!didFocusInitialSeason) {
+                    if (!didFocusInitialSeason && currentFocus == null) {
                         didFocusInitialSeason = true
                         val targetIndex =
                             state.selectedSeasonNumber?.let { sel ->
                                 state.seasons.indexOfFirst { it.seasonNumber == sel }.takeIf { it >= 0 }
                             } ?: 0
                         binding.rvSeasons.post {
-                            binding.rvSeasons
-                                .findViewHolderForAdapterPosition(targetIndex)
-                                ?.itemView
-                                ?.requestFocus()
+                            if (currentFocus == null) {
+                                binding.rvSeasons
+                                    .findViewHolderForAdapterPosition(targetIndex)
+                                    ?.itemView
+                                    ?.requestFocus()
+                            }
                         }
                     }
                 } else {
                     state.selectedSeasonNumber?.let { seasonAdapter.setSelectedSeasonNumber(it) }
                 }
+            } else {
+                binding.tvTotalSeasonsBadge.visibility = View.GONE
+                binding.tvTotalSeasonsBadge.text = ""
             }
 
             binding.tvEpisodesHeader.text = state.episodesHeaderText

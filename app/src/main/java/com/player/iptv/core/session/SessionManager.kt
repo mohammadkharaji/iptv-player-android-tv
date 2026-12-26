@@ -43,6 +43,7 @@ import java.io.IOException
 import java.security.GeneralSecurityException
 import java.security.KeyStore
 import java.security.MessageDigest
+import java.security.ProviderException
 import java.security.Security
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -188,12 +189,24 @@ class SessionManager
                     }
                 } catch (_: GeneralSecurityException) {
                     recoverFromCryptoFailure(clearKeyset = aeadFactory == null)
+                } catch (_: ProviderException) {
+                    // AndroidKeyStore transient provider failure: do NOT wipe valid keyset/data
+                    synchronized(store.stateLock) {
+                        if (!store.hasPendingPreLoadMutation) {
+                            store.snapshot = SessionSnapshot()
+                        }
+                    }
                 } catch (_: IllegalArgumentException) {
                     recoverFromCryptoFailure(clearKeyset = false)
                 } catch (_: JsonSyntaxException) {
                     recoverFromCryptoFailure(clearKeyset = false)
                 } catch (_: IOException) {
-                    recoverFromCryptoFailure(clearKeyset = false)
+                    // Transient I/O failure: do NOT wipe stored credentials
+                    synchronized(store.stateLock) {
+                        if (!store.hasPendingPreLoadMutation) {
+                            store.snapshot = SessionSnapshot()
+                        }
+                    }
                 }
             } else if (legacyPrefs.all.isNotEmpty()) {
                 val migrated = readLegacySnapshot(legacyPrefs)
@@ -205,21 +218,34 @@ class SessionManager
                     }
                 }
                 if (shouldWrite) {
+                    var migratedOk = false
                     try {
                         store.writeMutex.withLock {
                             writeEncryptedSnapshotInternal(migrated)
+                            migratedOk = true
                         }
                     } catch (_: GeneralSecurityException) {
                         recoverFromCryptoFailure(clearKeyset = aeadFactory == null)
+                    } catch (_: ProviderException) {
+                        // Keep legacy prefs intact so next cold start can retry migration
+                    } catch (_: IOException) {
+                        // Keep legacy prefs intact so next cold start can retry migration
+                    }
+                    if (migratedOk) {
+                        legacyPrefs.edit().clear().commit()
                     }
                 }
-                legacyPrefs.edit().clear().commit()
             }
 
             store.isLoaded = true
         }
 
         private suspend fun recoverFromCryptoFailure(clearKeyset: Boolean) {
+            val shouldClear =
+                synchronized(store.stateLock) {
+                    !store.hasPendingPreLoadMutation
+                }
+            if (!shouldClear) return
             runCatching {
                 store.writeMutex.withLock {
                     store.dataStore.edit { it.clear() }
@@ -404,7 +430,13 @@ class SessionManager
         ) {
             ensureLoadedBlockingIfNeeded()
             val userInfo = response.userInfo
-            val cleanUrl = url.trim().trimEnd('/')
+            val rawCleanUrl = url.trim().trimEnd('/')
+            val cleanUrl =
+                if (rawCleanUrl.isNotEmpty() && !rawCleanUrl.contains("://")) {
+                    "http://$rawCleanUrl"
+                } else {
+                    rawCleanUrl
+                }
             val formatsRaw =
                 userInfo
                     ?.allowedOutputFormats
@@ -598,22 +630,7 @@ class SessionManager
                     createAndroidKeysetAead(context)
                 } catch (_: GeneralSecurityException) {
                     resetAndroidKeysetStorage(context)
-                    try {
-                        createAndroidKeysetAead(context)
-                    } catch (_: GeneralSecurityException) {
-                        KeysetHandle
-                            .generateNew(KeyTemplates.get("AES256_GCM"))
-                            .getPrimitive(RegistryConfiguration.get(), Aead::class.java)
-                    }
-                } catch (_: IOException) {
-                    resetAndroidKeysetStorage(context)
-                    try {
-                        createAndroidKeysetAead(context)
-                    } catch (_: Exception) {
-                        KeysetHandle
-                            .generateNew(KeyTemplates.get("AES256_GCM"))
-                            .getPrimitive(RegistryConfiguration.get(), Aead::class.java)
-                    }
+                    createAndroidKeysetAead(context)
                 }
             }
 

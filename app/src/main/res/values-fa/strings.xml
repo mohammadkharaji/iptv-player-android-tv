@@ -9,6 +9,7 @@
     <string name="search">جستجو</string>
     <string name="categories_title">دسته‌بندی‌ها</string>
     <string name="categories_count_badge">%1$d دسته</string>
+    <string name="update_version_comparison">v%1$s  ←  v%2$s</string>
     <string name="action_refresh">به‌روزرسانی</string>
     <string name="action_exit">خروج</string>
     <string name="action_cancel">انصراف</string>
@@ -94,9 +95,9 @@
     <!-- Sync & Repository -->
     <string name="sync_step_live_categories">دریافت دسته‌بندی شبکه‌ها...</string>
     <string name="sync_step_live_streams">دریافت لیست شبکه‌های زنده...</string>
-    <string name="sync_step_vod_categories">دریافت فیلم‌ها...</string>
+    <string name="sync_step_vod_categories">دریافت دسته‌بندی فیلم‌ها...</string>
     <string name="sync_step_vod_streams">دریافت لیست فیلم‌ها...</string>
-    <string name="sync_step_series_categories">دریافت سریال‌ها...</string>
+    <string name="sync_step_series_categories">دریافت دسته‌بندی سریال‌ها...</string>
     <string name="sync_step_series_streams">دریافت لیست سریال‌ها...</string>
     <string name="sync_step_finalizing">تکمیل اطلاعات...</string>
     <string name="sync_default_channel_name">کانال %1$d</string>

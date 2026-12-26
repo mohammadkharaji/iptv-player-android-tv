@@ -74,4 +74,17 @@ class StreamUrlBuilderTest {
         assertEquals("m3u8", StreamUrlBuilder.resolvePreferredLiveExtension(listOf(" M3U8 ")))
         assertEquals("ts", StreamUrlBuilder.resolvePreferredLiveExtension(listOf("rtmp")))
     }
+
+    @Test
+    fun buildStreamUrl_encodesSpecialCharactersInCredentials() {
+        assertEquals(
+            "http://iptv.local:8080/live/user%20name/p%40ss%23word%3F1%2F2/99.ts",
+            StreamUrlBuilder.buildLiveUrl(
+                baseUrl = "http://iptv.local:8080",
+                username = "user name",
+                password = "p@ss#word?1/2",
+                streamId = 99,
+            ),
+        )
+    }
 }

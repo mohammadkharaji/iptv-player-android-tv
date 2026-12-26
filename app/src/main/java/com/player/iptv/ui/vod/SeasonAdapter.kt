@@ -39,7 +39,7 @@ class SeasonAdapter(
             }
     }
 
-    private var selectedIndex = 0
+    private var selectedSeasonNumber: Int? = null
     private val focusHandler = Handler(Looper.getMainLooper())
     private var pendingFocusRunnable: Runnable? = null
     private var pendingFocusPosition: Int = RecyclerView.NO_POSITION
@@ -50,24 +50,35 @@ class SeasonAdapter(
         pendingFocusPosition = RecyclerView.NO_POSITION
     }
 
+    private fun resolveSelectedIndex(list: List<SeasonModel> = currentList): Int {
+        if (list.isEmpty()) return RecyclerView.NO_POSITION
+        val target = selectedSeasonNumber ?: return 0
+        val idx = list.indexOfFirst { it.seasonNumber == target }
+        return if (idx >= 0) idx else 0
+    }
+
     override fun submitList(list: List<SeasonModel>?) {
         clearPendingFocus()
-        selectedIndex = 0
+        if (list.isNullOrEmpty()) {
+            selectedSeasonNumber = null
+        } else if (selectedSeasonNumber == null || list.none { it.seasonNumber == selectedSeasonNumber }) {
+            selectedSeasonNumber = list.first().seasonNumber
+        }
         super.submitList(list)
     }
 
     fun setSelectedSeasonNumber(seasonNumber: Int) {
+        val prevIndex = resolveSelectedIndex()
+        selectedSeasonNumber = seasonNumber
         val targetIndex = currentList.indexOfFirst { it.seasonNumber == seasonNumber }
-        if (targetIndex < 0 || targetIndex == selectedIndex) return
-        val prev = selectedIndex
-        selectedIndex = targetIndex
-        if (prev in 0 until itemCount) {
-            notifyItemChanged(prev, PAYLOAD_SELECTED)
+        if (targetIndex < 0 || targetIndex == prevIndex) return
+        if (prevIndex in 0 until itemCount) {
+            notifyItemChanged(prevIndex, PAYLOAD_SELECTED)
         }
         notifyItemChanged(targetIndex, PAYLOAD_SELECTED)
     }
 
-    fun getSelectedSeason(): SeasonModel? = currentList.getOrNull(selectedIndex)
+    fun getSelectedSeason(): SeasonModel? = currentList.getOrNull(resolveSelectedIndex())
 
     override fun onCreateViewHolder(
         parent: ViewGroup,
@@ -86,7 +97,7 @@ class SeasonAdapter(
         holder: ViewHolder,
         position: Int,
     ) {
-        holder.bind(getItem(position), position == selectedIndex)
+        holder.bind(getItem(position), position == resolveSelectedIndex())
     }
 
     override fun onBindViewHolder(
@@ -95,7 +106,7 @@ class SeasonAdapter(
         payloads: MutableList<Any>,
     ) {
         if (payloads.contains(PAYLOAD_SELECTED)) {
-            holder.updateSelected(position == selectedIndex)
+            holder.updateSelected(position == resolveSelectedIndex())
             return
         }
         super.onBindViewHolder(holder, position, payloads)
@@ -137,7 +148,7 @@ class SeasonAdapter(
                 }
                 if (pos == RecyclerView.NO_POSITION || pos !in 0 until itemCount) return@setOnFocusChangeListener
                 clearPendingFocus()
-                if (pos == selectedIndex) return@setOnFocusChangeListener
+                if (pos == resolveSelectedIndex()) return@setOnFocusChangeListener
 
                 pendingFocusPosition = pos
                 val runnable =
@@ -158,9 +169,10 @@ class SeasonAdapter(
         }
 
         private fun selectPosition(pos: Int) {
-            val prev = selectedIndex
+            val prev = resolveSelectedIndex()
+            val season = currentList.getOrNull(pos) ?: return
+            selectedSeasonNumber = season.seasonNumber
             if (prev == pos) return
-            selectedIndex = pos
             if (prev in 0 until itemCount) {
                 notifyItemChanged(prev, PAYLOAD_SELECTED)
             }

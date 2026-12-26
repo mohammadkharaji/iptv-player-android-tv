@@ -16,6 +16,7 @@ import java.util.concurrent.TimeUnit
 object TvChannelSyncScheduler {
     private const val TAG = "TvChannelSyncScheduler"
     private const val UNIQUE_SYNC_CHAIN = "tv_channel_sync_chain"
+    private const val UNIQUE_WATCH_NEXT_CHAIN = "tv_watch_next_sync_chain"
     private const val UNIQUE_PERIODIC_SYNC = "tv_channel_periodic_sync"
 
     fun enqueueImmediateSync(context: Context) {
@@ -52,8 +53,8 @@ object TvChannelSyncScheduler {
                     .setInputData(workDataOf(TvChannelSyncWorker.KEY_WATCH_NEXT_ONLY to true))
                     .build()
             WorkManager.getInstance(appCtx).enqueueUniqueWork(
-                UNIQUE_SYNC_CHAIN,
-                ExistingWorkPolicy.APPEND_OR_REPLACE,
+                UNIQUE_WATCH_NEXT_CHAIN,
+                ExistingWorkPolicy.REPLACE,
                 request,
             )
         } catch (e: Exception) {
@@ -85,11 +86,31 @@ object TvChannelSyncScheduler {
         }
     }
 
+    fun clearChannelsNow(context: Context) {
+        val appCtx = context.applicationContext
+        try {
+            val wm = WorkManager.getInstance(appCtx)
+            val clearRequest =
+                OneTimeWorkRequestBuilder<TvChannelSyncWorker>()
+                    .setInputData(workDataOf(TvChannelSyncWorker.KEY_CLEAR_ONLY to true))
+                    .build()
+            wm.enqueueUniqueWork(
+                UNIQUE_SYNC_CHAIN,
+                ExistingWorkPolicy.REPLACE,
+                clearRequest,
+            )
+            wm.cancelUniqueWork(UNIQUE_WATCH_NEXT_CHAIN)
+        } catch (e: Exception) {
+            if (BuildConfig.DEBUG) Log.w(TAG, "Failed to schedule TV cache cleanup: ${e.message}")
+        }
+    }
+
     fun clearOnLogout(context: Context) {
         val appCtx = context.applicationContext
         try {
             val wm = WorkManager.getInstance(appCtx)
             wm.cancelUniqueWork(UNIQUE_PERIODIC_SYNC)
+            wm.cancelUniqueWork(UNIQUE_WATCH_NEXT_CHAIN)
             val clearRequest =
                 OneTimeWorkRequestBuilder<TvChannelSyncWorker>()
                     .setInputData(workDataOf(TvChannelSyncWorker.KEY_CLEAR_ONLY to true))

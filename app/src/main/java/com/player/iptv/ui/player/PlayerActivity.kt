@@ -273,6 +273,7 @@ class PlayerActivity :
                     viewModel.events.collect { event ->
                         when (event) {
                             is PlayerEvent.PlayStream -> {
+                                binding.tvError.visibility = View.GONE
                                 if (event.showResumeToast && event.startPositionMs > 0L) {
                                     Toast
                                         .makeText(

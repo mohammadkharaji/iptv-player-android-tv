@@ -21,15 +21,15 @@ import com.player.iptv.di.AppContainer
 import com.player.iptv.util.EpisodeQueueBuilder
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
 
 data class VodDetailUiState(
     val streamId: Int = -1,
@@ -123,8 +123,8 @@ class VodDetailViewModel(
         )
     val uiState: StateFlow<VodDetailUiState> = _uiState.asStateFlow()
 
-    private val _events = MutableSharedFlow<VodDetailEvent>(extraBufferCapacity = 16)
-    val events: SharedFlow<VodDetailEvent> = _events.asSharedFlow()
+    private val _events = Channel<VodDetailEvent>(Channel.BUFFERED)
+    val events = _events.receiveAsFlow()
 
     private var seriesDetails: SeriesInfoResponse? = null
 
@@ -155,7 +155,9 @@ class VodDetailViewModel(
                         isFavorite = stream.isFavorite,
                         ratingText =
                             state.ratingText.ifEmpty {
-                                if (!stream.rating.isNullOrEmpty()) "★ ${stream.rating}" else "★ 7.5"
+                                val r = stream.rating?.trim().orEmpty()
+                                val rNum = r.replace(',', '.').substringBefore('/').toDoubleOrNull()
+                                if (r.isNotEmpty() && (rNum == null || rNum > 0.0)) "\u2066★ $r\u2069" else ""
                             },
                         genreText =
                             state.genreText.ifEmpty {
@@ -232,8 +234,13 @@ class VodDetailViewModel(
                     val ratingVal = info.rating?.takeIf { it.isNotBlank() }
                     val newRating =
                         if (ratingVal != null) {
-                            val rFormatted = ratingVal.toDoubleOrNull()?.let { "%.1f".format(it) } ?: ratingVal
-                            "★ $rFormatted / 10"
+                            val rNum = ratingVal.replace(',', '.').toDoubleOrNull()
+                            if (rNum != null && rNum <= 0.0) {
+                                state.ratingText
+                            } else {
+                                val rFormatted = rNum?.let { String.format(Locale.US, "%.1f", it) } ?: ratingVal
+                                "\u2066★ $rFormatted / 10\u2069"
+                            }
                         } else {
                             state.ratingText
                         }
@@ -393,7 +400,19 @@ class VodDetailViewModel(
         if (info == null) return state.copy(posterUrl = updatedPoster)
         return state.copy(
             title = info.name?.takeIf { it.isNotEmpty() } ?: state.title,
-            ratingText = info.rating?.takeIf { it.isNotEmpty() }?.let { "★ $it / 10" } ?: state.ratingText,
+            ratingText =
+                info.rating
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() }
+                    ?.let { raw ->
+                        val rNum = raw.replace(',', '.').toDoubleOrNull()
+                        if (rNum != null && rNum <= 0.0) {
+                            null
+                        } else {
+                            val rFormatted = rNum?.let { String.format(Locale.US, "%.1f", it) } ?: raw
+                            "\u2066★ $rFormatted / 10\u2069"
+                        }
+                    } ?: state.ratingText,
             yearText = info.releaseDate?.takeIf { it.isNotEmpty() }?.take(4) ?: state.yearText,
             genreText = info.genre?.takeIf { it.isNotEmpty() } ?: state.genreText,
             runTimeText =
@@ -461,7 +480,7 @@ class VodDetailViewModel(
                 } else {
                     appContext?.getString(R.string.removed_from_favorites) ?: "از علاقه‌مندی‌ها حذف شد"
                 }
-            _events.emit(VodDetailEvent.ShowToast(toastMsg))
+            _events.send(VodDetailEvent.ShowToast(toastMsg))
         }
     }
 
@@ -481,7 +500,7 @@ class VodDetailViewModel(
                     watchProgressManager.recordLastSeen(AppConstants.TYPE_MOVIE, streamId)
                     sessionManager.buildVodStreamUrl(streamId, containerExt)
                 }
-            _events.emit(
+            _events.send(
                 VodDetailEvent.LaunchPlayer(
                     streamId = streamId,
                     streamName = streamName,
@@ -521,7 +540,7 @@ class VodDetailViewModel(
                             )
                         builtUrl to builtQueue
                     }
-                _events.emit(
+                _events.send(
                     VodDetailEvent.LaunchPlayer(
                         streamId = lastEp.episodeId,
                         streamName = lastEp.title,
@@ -545,7 +564,7 @@ class VodDetailViewModel(
                     val prompt =
                         appContext?.getString(R.string.vod_select_episode_prompt)
                             ?: "لطفاً یک قسمت را انتخاب کنید"
-                    _events.emit(VodDetailEvent.ShowToast(prompt))
+                    _events.send(VodDetailEvent.ShowToast(prompt))
                 }
             }
         }
@@ -583,7 +602,7 @@ class VodDetailViewModel(
                     url to builtQueue
                 }
 
-            _events.emit(
+            _events.send(
                 VodDetailEvent.LaunchPlayer(
                     streamId = epId,
                     streamName = fullTitle,
@@ -618,7 +637,7 @@ class VodDetailViewModel(
         val allEpisodes = seriesDetails?.episodes ?: return emptyList()
 
         allEpisodes[seasonNumber.toString()]?.let { return it }
-        allEpisodes["%02d".format(seasonNumber)]?.let { return it }
+        allEpisodes[String.format(Locale.US, "%02d", seasonNumber)]?.let { return it }
 
         for ((_, list) in allEpisodes) {
             val matched = list.filter { it.season == seasonNumber }

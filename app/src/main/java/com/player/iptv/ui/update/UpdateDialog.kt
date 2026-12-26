@@ -126,12 +126,13 @@ object UpdateDialog {
             binding.progressBarUpdate.progress = 0
             binding.tvUpdateStatus.text = activity.getString(R.string.update_status_starting)
 
-            downloadJob =
+            var currentJob: Job? = null
+            currentJob =
                 activity.lifecycleScope.launch {
                     val result =
                         updateManager.downloadApk(info) { downloadedBytes, totalBytes, percent ->
                             activity.runOnUiThread {
-                                if (!dialog.isShowing) return@runOnUiThread
+                                if (!dialog.isShowing || activity.isFinishing || activity.isDestroyed) return@runOnUiThread
                                 if (totalBytes > 0L) {
                                     binding.progressBarUpdate.isIndeterminate = false
                                     binding.progressBarUpdate.progress = percent.coerceIn(0, 100)
@@ -153,7 +154,9 @@ object UpdateDialog {
                             }
                         }
 
+                    if (downloadJob !== currentJob) return@launch
                     isDownloading = false
+                    downloadJob = null
                     result
                         .onSuccess { apkFile ->
                             downloadedApk = apkFile
@@ -184,6 +187,7 @@ object UpdateDialog {
                             }
                         }
                 }
+            downloadJob = currentJob
         }
 
         binding.btnUpdateLater.setOnClickListener {

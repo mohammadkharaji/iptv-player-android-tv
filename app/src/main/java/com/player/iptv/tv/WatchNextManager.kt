@@ -13,8 +13,10 @@ import com.player.iptv.core.constants.AppConstants
 import com.player.iptv.core.session.WatchProgressManager
 import com.player.iptv.data.db.dao.StreamDao
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 
 /**
  * Syncs in-progress movies and series from WatchProgressManager to Android TV / Google TV
@@ -35,206 +37,207 @@ object WatchNextManager {
         context: Context,
         streamDao: StreamDao,
         progressManager: WatchProgressManager,
-    ): Set<String> {
-        if (!TvChannelManager.isTvChannelsSupported(context)) return emptySet()
+    ): Set<String> =
+        withContext(Dispatchers.IO) {
+            if (!TvChannelManager.isTvChannelsSupported(context)) return@withContext emptySet()
 
-        val usedPosterFileNames = mutableSetOf<String>()
-        try {
-            currentCoroutineContext().ensureActive()
-            progressManager.ensureMigratedAndLoaded()
-
-            val movieIds =
-                progressManager
-                    .getLastSeenIdsAsync(AppConstants.TYPE_MOVIE)
-                    .take(MAX_WATCH_NEXT_PER_TYPE)
-            val seriesIds =
-                progressManager
-                    .getLastSeenIdsAsync(AppConstants.TYPE_SERIES)
-                    .take(MAX_WATCH_NEXT_PER_TYPE)
-
-            val moviesById =
-                if (movieIds.isNotEmpty()) {
-                    streamDao.getStreamsByIds(movieIds, AppConstants.TYPE_MOVIE).associateBy { it.streamId }
-                } else {
-                    emptyMap()
-                }
-            val seriesById =
-                if (seriesIds.isNotEmpty()) {
-                    streamDao.getStreamsByIds(seriesIds, AppConstants.TYPE_SERIES).associateBy { it.streamId }
-                } else {
-                    emptyMap()
-                }
-
-            currentCoroutineContext().ensureActive()
-            val existingPrograms = loadExistingWatchNextPrograms(context)
-            val desiredProviderIds = mutableSetOf<String>()
-
-            // 1. Movies: CONTINUE if in-progress, remove if completed
-            for (movieId in movieIds) {
+            val usedPosterFileNames = mutableSetOf<String>()
+            try {
                 currentCoroutineContext().ensureActive()
-                val movie = moviesById[movieId] ?: continue
-                val status = progressManager.getWatchStatusAsync(movieId, AppConstants.TYPE_MOVIE)
-                if (status.isWatched || !status.isInProgress) {
-                    continue
-                }
+                progressManager.ensureMigratedAndLoaded()
 
-                val providerId = "movie_$movieId"
-                desiredProviderIds.add(providerId)
-
-                val lastEngagement =
+                val movieIds =
                     progressManager
-                        .getLastSeenTimestampAsync(AppConstants.TYPE_MOVIE, movieId)
-                        .takeIf { it > 0L } ?: System.currentTimeMillis()
+                        .getLastSeenIdsAsync(AppConstants.TYPE_MOVIE)
+                        .take(MAX_WATCH_NEXT_PER_TYPE)
+                val seriesIds =
+                    progressManager
+                        .getLastSeenIdsAsync(AppConstants.TYPE_SERIES)
+                        .take(MAX_WATCH_NEXT_PER_TYPE)
 
-                val existing = existingPrograms[providerId]
-                if (existing != null && existing.browsable == 0 && lastEngagement <= existing.lastEngagementMs) {
-                    // Retain user-dismissed tombstone without resurrecting the card
-                    continue
-                }
+                val moviesById =
+                    if (movieIds.isNotEmpty()) {
+                        streamDao.getStreamsByIds(movieIds, AppConstants.TYPE_MOVIE).associateBy { it.streamId }
+                    } else {
+                        emptyMap()
+                    }
+                val seriesById =
+                    if (seriesIds.isNotEmpty()) {
+                        streamDao.getStreamsByIds(seriesIds, AppConstants.TYPE_SERIES).associateBy { it.streamId }
+                    } else {
+                        emptyMap()
+                    }
 
-                val posterUri =
-                    PosterProxyProvider.cachePosterIfHttp(
-                        context,
-                        AppConstants.TYPE_MOVIE,
-                        movie.streamId,
-                        movie.streamIcon,
-                    )
-                PosterProxyProvider.extractCachedFileName(context, posterUri)?.let {
-                    usedPosterFileNames.add(it)
-                }
-
-                val builder =
-                    WatchNextProgram
-                        .Builder()
-                        .setType(TvContractCompat.WatchNextPrograms.TYPE_MOVIE)
-                        .setWatchNextType(TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE)
-                        .setLastEngagementTimeUtcMillis(lastEngagement)
-                        .setTitle(movie.name)
-                        .setDescription(context.getString(R.string.watch_next_continue_movie))
-                        .setPosterArtAspectRatio(TvContractCompat.WatchNextPrograms.ASPECT_RATIO_2_3)
-                        .setIntentUri(Uri.parse("emiptv://play/${AppConstants.TYPE_MOVIE}/$movieId"))
-                        .setInternalProviderId(providerId)
-
-                if (posterUri != null) {
-                    builder.setPosterArtUri(posterUri)
-                }
-                if (status.durationMs > 0L) {
-                    builder.setDurationMillis(
-                        status.durationMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
-                    )
-                    builder.setLastPlaybackPositionMillis(
-                        status.positionMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
-                    )
-                }
-
-                upsertWatchNextProgram(context, existing, builder.build())
-            }
-
-            // 2. Series: CONTINUE if last episode in-progress, NEXT if last episode finished & series not completed
-            for (seriesId in seriesIds) {
                 currentCoroutineContext().ensureActive()
-                val series = seriesById[seriesId] ?: continue
-                val lastEp = progressManager.getLastEpisodeAsync(seriesId) ?: continue
-                val epStatus = progressManager.getWatchStatusAsync(lastEp.episodeId, AppConstants.TYPE_SERIES)
+                val existingPrograms = loadExistingWatchNextPrograms(context)
+                val desiredProviderIds = mutableSetOf<String>()
 
-                if (!epStatus.isInProgress && !epStatus.isWatched) {
-                    continue
-                }
+                // 1. Movies: CONTINUE if in-progress, remove if completed
+                for (movieId in movieIds) {
+                    currentCoroutineContext().ensureActive()
+                    val movie = moviesById[movieId] ?: continue
+                    val status = progressManager.getWatchStatusAsync(movieId, AppConstants.TYPE_MOVIE)
+                    if (status.isWatched || !status.isInProgress) {
+                        continue
+                    }
 
-                if (!epStatus.isInProgress &&
-                    epStatus.isWatched &&
-                    progressManager.isSeriesCompletedAsync(seriesId)
-                ) {
-                    // Final episode finished -> omit from desiredProviderIds so Watch Next removes NEXT card
-                    continue
-                }
+                    val providerId = "movie_$movieId"
+                    desiredProviderIds.add(providerId)
 
-                val providerId = "series_$seriesId"
-                desiredProviderIds.add(providerId)
+                    val lastEngagement =
+                        progressManager
+                            .getLastSeenTimestampAsync(AppConstants.TYPE_MOVIE, movieId)
+                            .takeIf { it > 0L } ?: System.currentTimeMillis()
 
-                val lastEngagement =
-                    progressManager
-                        .getLastSeenTimestampAsync(AppConstants.TYPE_SERIES, seriesId)
-                        .takeIf { it > 0L } ?: System.currentTimeMillis()
+                    val existing = existingPrograms[providerId]
+                    if (existing != null && existing.browsable == 0 && lastEngagement <= existing.lastEngagementMs) {
+                        // Retain user-dismissed tombstone without resurrecting the card
+                        continue
+                    }
 
-                val existing = existingPrograms[providerId]
-                if (existing != null && existing.browsable == 0 && lastEngagement <= existing.lastEngagementMs) {
-                    // Retain user-dismissed tombstone without resurrecting the card
-                    continue
-                }
+                    val posterUri =
+                        PosterProxyProvider.cachePosterIfHttp(
+                            context,
+                            AppConstants.TYPE_MOVIE,
+                            movie.streamId,
+                            movie.streamIcon,
+                        )
+                    PosterProxyProvider.extractCachedFileName(context, posterUri)?.let {
+                        usedPosterFileNames.add(it)
+                    }
 
-                val posterUri =
-                    PosterProxyProvider.cachePosterIfHttp(
-                        context,
-                        AppConstants.TYPE_SERIES,
-                        series.streamId,
-                        series.streamIcon,
-                    )
-                PosterProxyProvider.extractCachedFileName(context, posterUri)?.let {
-                    usedPosterFileNames.add(it)
-                }
+                    val builder =
+                        WatchNextProgram
+                            .Builder()
+                            .setType(TvContractCompat.WatchNextPrograms.TYPE_MOVIE)
+                            .setWatchNextType(TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE)
+                            .setLastEngagementTimeUtcMillis(lastEngagement)
+                            .setTitle(movie.name)
+                            .setDescription(context.getString(R.string.watch_next_continue_movie))
+                            .setPosterArtAspectRatio(TvContractCompat.WatchNextPrograms.ASPECT_RATIO_2_3)
+                            .setIntentUri(Uri.parse("emiptv://play/${AppConstants.TYPE_MOVIE}/$movieId"))
+                            .setInternalProviderId(providerId)
 
-                val builder =
-                    WatchNextProgram
-                        .Builder()
-                        .setType(TvContractCompat.WatchNextPrograms.TYPE_TV_EPISODE)
-                        .setLastEngagementTimeUtcMillis(lastEngagement)
-                        .setTitle(series.name)
-                        .setPosterArtAspectRatio(TvContractCompat.WatchNextPrograms.ASPECT_RATIO_2_3)
-                        .setInternalProviderId(providerId)
-
-                if (posterUri != null) {
-                    builder.setPosterArtUri(posterUri)
-                }
-
-                if (epStatus.isInProgress) {
-                    builder
-                        .setWatchNextType(TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE)
-                        .setDescription(
-                            lastEp.title.ifBlank {
-                                context.getString(R.string.watch_next_continue_series)
-                            },
-                        ).setIntentUri(Uri.parse("emiptv://play/${AppConstants.TYPE_SERIES}/$seriesId"))
-                    if (epStatus.durationMs > 0L) {
+                    if (posterUri != null) {
+                        builder.setPosterArtUri(posterUri)
+                    }
+                    if (status.durationMs > 0L) {
                         builder.setDurationMillis(
-                            epStatus.durationMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                            status.durationMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
                         )
                         builder.setLastPlaybackPositionMillis(
-                            epStatus.positionMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                            status.positionMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
                         )
                     }
-                } else {
-                    // Finished non-final episode -> prompt next episode via VodDetailActivity
-                    builder
-                        .setWatchNextType(TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_NEXT)
-                        .setDescription(context.getString(R.string.watch_next_next_episode))
-                        .setIntentUri(Uri.parse("emiptv://vod/${AppConstants.TYPE_SERIES}/$seriesId"))
+
+                    upsertWatchNextProgram(context, existing, builder.build())
                 }
 
-                upsertWatchNextProgram(context, existing, builder.build())
-            }
+                // 2. Series: CONTINUE if last episode in-progress, NEXT if last episode finished & series not completed
+                for (seriesId in seriesIds) {
+                    currentCoroutineContext().ensureActive()
+                    val series = seriesById[seriesId] ?: continue
+                    val lastEp = progressManager.getLastEpisodeAsync(seriesId) ?: continue
+                    val epStatus = progressManager.getWatchStatusAsync(lastEp.episodeId, AppConstants.TYPE_SERIES)
 
-            // 3. Remove completed or stale Watch Next entries
-            for ((providerId, existing) in existingPrograms) {
-                if (providerId !in desiredProviderIds) {
-                    context.contentResolver.delete(
-                        TvContractCompat.buildWatchNextProgramUri(existing.rowId),
-                        null,
-                        null,
-                    )
+                    if (!epStatus.isInProgress && !epStatus.isWatched) {
+                        continue
+                    }
+
+                    if (!epStatus.isInProgress &&
+                        epStatus.isWatched &&
+                        progressManager.isSeriesCompletedAsync(seriesId)
+                    ) {
+                        // Final episode finished -> omit from desiredProviderIds so Watch Next removes NEXT card
+                        continue
+                    }
+
+                    val providerId = "series_$seriesId"
+                    desiredProviderIds.add(providerId)
+
+                    val lastEngagement =
+                        progressManager
+                            .getLastSeenTimestampAsync(AppConstants.TYPE_SERIES, seriesId)
+                            .takeIf { it > 0L } ?: System.currentTimeMillis()
+
+                    val existing = existingPrograms[providerId]
+                    if (existing != null && existing.browsable == 0 && lastEngagement <= existing.lastEngagementMs) {
+                        // Retain user-dismissed tombstone without resurrecting the card
+                        continue
+                    }
+
+                    val posterUri =
+                        PosterProxyProvider.cachePosterIfHttp(
+                            context,
+                            AppConstants.TYPE_SERIES,
+                            series.streamId,
+                            series.streamIcon,
+                        )
+                    PosterProxyProvider.extractCachedFileName(context, posterUri)?.let {
+                        usedPosterFileNames.add(it)
+                    }
+
+                    val builder =
+                        WatchNextProgram
+                            .Builder()
+                            .setType(TvContractCompat.WatchNextPrograms.TYPE_TV_EPISODE)
+                            .setLastEngagementTimeUtcMillis(lastEngagement)
+                            .setTitle(series.name)
+                            .setPosterArtAspectRatio(TvContractCompat.WatchNextPrograms.ASPECT_RATIO_2_3)
+                            .setInternalProviderId(providerId)
+
+                    if (posterUri != null) {
+                        builder.setPosterArtUri(posterUri)
+                    }
+
+                    if (epStatus.isInProgress) {
+                        builder
+                            .setWatchNextType(TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE)
+                            .setDescription(
+                                lastEp.title.ifBlank {
+                                    context.getString(R.string.watch_next_continue_series)
+                                },
+                            ).setIntentUri(Uri.parse("emiptv://play/${AppConstants.TYPE_SERIES}/$seriesId"))
+                        if (epStatus.durationMs > 0L) {
+                            builder.setDurationMillis(
+                                epStatus.durationMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                            )
+                            builder.setLastPlaybackPositionMillis(
+                                epStatus.positionMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                            )
+                        }
+                    } else {
+                        // Finished non-final episode -> prompt next episode via VodDetailActivity
+                        builder
+                            .setWatchNextType(TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_NEXT)
+                            .setDescription(context.getString(R.string.watch_next_next_episode))
+                            .setIntentUri(Uri.parse("emiptv://vod/${AppConstants.TYPE_SERIES}/$seriesId"))
+                    }
+
+                    upsertWatchNextProgram(context, existing, builder.build())
                 }
+
+                // 3. Remove completed or stale Watch Next entries
+                for ((providerId, existing) in existingPrograms) {
+                    if (providerId !in desiredProviderIds) {
+                        context.contentResolver.delete(
+                            TvContractCompat.buildWatchNextProgramUri(existing.rowId),
+                            null,
+                            null,
+                        )
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SecurityException) {
+                if (BuildConfig.DEBUG) Log.w(TAG, "Watch Next permission/security error: ${e.message}")
+            } catch (e: IllegalArgumentException) {
+                if (BuildConfig.DEBUG) Log.w(TAG, "Watch Next provider unavailable: ${e.message}")
+            } catch (e: Exception) {
+                if (BuildConfig.DEBUG) Log.w(TAG, "Failed to sync Watch Next: ${e.message}")
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: SecurityException) {
-            if (BuildConfig.DEBUG) Log.w(TAG, "Watch Next permission/security error: ${e.message}")
-        } catch (e: IllegalArgumentException) {
-            if (BuildConfig.DEBUG) Log.w(TAG, "Watch Next provider unavailable: ${e.message}")
-        } catch (e: Exception) {
-            if (BuildConfig.DEBUG) Log.w(TAG, "Failed to sync Watch Next: ${e.message}")
+            usedPosterFileNames
         }
-        return usedPosterFileNames
-    }
 
     fun clearAll(context: Context) {
         if (!TvChannelManager.isTvChannelsSupported(context)) return

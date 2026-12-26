@@ -1,8 +1,14 @@
 package com.player.iptv.util
 
+import java.net.URLEncoder
 import java.util.Locale
 
 object StreamUrlBuilder {
+    private fun encodePathSegment(segment: String): String =
+        URLEncoder
+            .encode(segment, "UTF-8")
+            .replace("+", "%20")
+
     fun buildStreamUrl(
         baseUrl: String,
         streamKind: String,
@@ -14,8 +20,8 @@ object StreamUrlBuilder {
         val trimmedBase = baseUrl.trim()
         val base = if (trimmedBase.endsWith("/")) trimmedBase else "$trimmedBase/"
         val kind = streamKind.trim().trim('/')
-        val user = username.trim()
-        val pass = password.trim()
+        val user = encodePathSegment(username.trim())
+        val pass = encodePathSegment(password.trim())
         val ext = extension.trim().trimStart('.')
         return "${base}$kind/$user/$pass/$streamId.$ext"
     }

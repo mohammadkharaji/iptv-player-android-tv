@@ -172,6 +172,7 @@ object TrackHelper {
     internal fun buildDisableSubtitlesParameters(currentParams: TrackSelectionParameters): TrackSelectionParameters =
         currentParams
             .buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
             .build()
 

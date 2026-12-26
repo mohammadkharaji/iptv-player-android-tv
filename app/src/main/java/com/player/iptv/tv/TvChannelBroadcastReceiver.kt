@@ -3,9 +3,12 @@ package com.player.iptv.tv
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import androidx.tvprovider.media.tv.TvContractCompat
+import com.player.iptv.BuildConfig
 import com.player.iptv.IptvApplication
 import com.player.iptv.core.session.SessionManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -35,6 +38,10 @@ class TvChannelBroadcastReceiver : BroadcastReceiver() {
                     if (sessionManager.isLoggedIn) {
                         TvChannelSyncScheduler.enqueueImmediateSync(appContext)
                     }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (BuildConfig.DEBUG) Log.w("TvChannelReceiver", "Failed to trigger TV sync: ${e.message}")
                 } finally {
                     pendingResult?.finish()
                 }

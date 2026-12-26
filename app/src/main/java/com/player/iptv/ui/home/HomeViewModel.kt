@@ -25,13 +25,12 @@ import com.player.iptv.util.EpisodeQueueBuilder
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -93,8 +92,8 @@ class HomeViewModel(
         )
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
 
-    private val _events = MutableSharedFlow<HomeEvent>(extraBufferCapacity = 16)
-    val events: SharedFlow<HomeEvent> = _events.asSharedFlow()
+    private val _events = Channel<HomeEvent>(Channel.BUFFERED)
+    val events = _events.receiveAsFlow()
 
     private var syncJob: Job? = null
     private var updateCheckStarted = false
@@ -273,7 +272,7 @@ class HomeViewModel(
         viewModelScope.launch {
             val result = appUpdateManager.checkForUpdate(force = force)
             if (result is UpdateCheckResult.Available) {
-                _events.emit(HomeEvent.AvailableUpdate(result.info))
+                _events.send(HomeEvent.AvailableUpdate(result.info))
             }
         }
     }
@@ -284,7 +283,7 @@ class HomeViewModel(
         val syncStartedMsg =
             appContext?.getString(R.string.home_sync_started)
                 ?: "در حال به‌روزرسانی محتوا..."
-        _events.tryEmit(HomeEvent.ShowToast(syncStartedMsg))
+        _events.trySend(HomeEvent.ShowToast(syncStartedMsg))
 
         syncJob =
             viewModelScope.launch {
@@ -293,11 +292,11 @@ class HomeViewModel(
                         when (progress) {
                             is SyncProgress.Completed -> {
                                 loadShelves()
-                                _events.emit(HomeEvent.SyncSucceeded)
+                                _events.send(HomeEvent.SyncSucceeded)
                                 val completedMsg =
                                     appContext?.getString(R.string.home_sync_completed)
                                         ?: "همگام‌سازی انجام شد"
-                                _events.emit(HomeEvent.ShowToast(completedMsg))
+                                _events.send(HomeEvent.ShowToast(completedMsg))
                             }
                             is SyncProgress.Failed -> {
                                 val errMsg =
@@ -305,7 +304,7 @@ class HomeViewModel(
                                         R.string.error_with_message,
                                         progress.error,
                                     ) ?: "خطا: ${progress.error}"
-                                _events.emit(HomeEvent.ShowToast(errMsg))
+                                _events.send(HomeEvent.ShowToast(errMsg))
                             }
                             else -> Unit
                         }
@@ -341,7 +340,7 @@ class HomeViewModel(
                                 sessionManager = sessionManager,
                                 context = appContext,
                             )
-                        _events.emit(
+                        _events.send(
                             HomeEvent.LaunchPlayer(
                                 streamId = lastEp.episodeId,
                                 streamName = lastEp.title.ifBlank { stream.name },
@@ -353,7 +352,7 @@ class HomeViewModel(
                             ),
                         )
                     } else {
-                        _events.emit(HomeEvent.LaunchVodDetail(stream))
+                        _events.send(HomeEvent.LaunchVodDetail(stream))
                     }
                 } finally {
                     _uiState.update { it.copy(isOpeningContinueWatching = false) }
@@ -366,7 +365,7 @@ class HomeViewModel(
                 }
                 val ext = stream.containerExtension?.ifBlank { "mp4" } ?: "mp4"
                 val url = sessionManager.buildVodStreamUrl(stream.streamId, ext)
-                _events.emit(
+                _events.send(
                     HomeEvent.LaunchPlayer(
                         streamId = stream.streamId,
                         streamName = stream.name,

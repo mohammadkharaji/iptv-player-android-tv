@@ -329,23 +329,27 @@ class PlayerOsdController(
         bufferedMs: Long,
     ) {
         if (durationMs > 0L && !isTrackingSeekBar) {
-            binding.playerSeekBar.max = durationMs.toInt()
-            binding.playerSeekBar.progress = positionMs.toInt()
-            binding.playerSeekBar.secondaryProgress = bufferedMs.toInt()
-            binding.tvCurrentTime.text = formatTime(positionMs)
-            binding.tvTotalDuration.text = formatTime(durationMs)
+            val safeDuration = durationMs.coerceAtMost(Int.MAX_VALUE.toLong())
+            val safePosition = positionMs.coerceIn(0L, safeDuration)
+            val safeBuffered = bufferedMs.coerceIn(0L, safeDuration)
+            binding.playerSeekBar.max = safeDuration.toInt()
+            binding.playerSeekBar.progress = safePosition.toInt()
+            binding.playerSeekBar.secondaryProgress = safeBuffered.toInt()
+            binding.tvCurrentTime.text = formatTime(safePosition)
+            binding.tvTotalDuration.text = formatTime(safeDuration)
         }
 
         if (durationMs > 60_000L) {
             val remaining = durationMs - positionMs
+            val canShowNext =
+                remaining in 1L..15_000L &&
+                    callbacks.hasNextEpisode() &&
+                    !callbacks.hasCancelledNextEpisode() &&
+                    !isNextEpisodeOverlayVisible &&
+                    !isTrackDialogOpen
             if (isNextEpisodeOverlayVisible && remaining > 15_000L) {
                 hideNextEpisodeOverlay()
-            } else if (
-                remaining in 1L..15_000L &&
-                callbacks.hasNextEpisode() &&
-                !callbacks.hasCancelledNextEpisode() &&
-                !isNextEpisodeOverlayVisible
-            ) {
+            } else if (canShowNext) {
                 showNextEpisodeOverlay()
             }
         }

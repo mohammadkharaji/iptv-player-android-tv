@@ -468,6 +468,7 @@ class WatchProgressManager(
                 positionMs >= 5_000L ->
                     current.copy(
                         durationMs = durationMs,
+                        watched = false,
                         positionMs = positionMs,
                         updatedAt = now,
                     )

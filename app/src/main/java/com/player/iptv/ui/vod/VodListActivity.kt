@@ -306,6 +306,13 @@ class VodListActivity : AppCompatActivity() {
                 getString(R.string.categories_count_badge, state.categories.size)
             categoryAdapter.submitList(state.categories, state.categoryCountsMap)
             categoryAdapter.setSelectedCategoryId(state.currentCategoryId)
+            if (!state.isLastSeenMode && !state.isEmptyFtsQuery && state.searchQuery.isEmpty() && vodAdapter.itemCount > 0) {
+                val realCount = state.categoryCountsMap[state.currentCategoryId]
+                if (realCount != null && realCount > 0) {
+                    binding.tvVodItemCount.visibility = View.VISIBLE
+                    binding.tvVodItemCount.text = getString(R.string.vod_item_count, realCount)
+                }
+            }
         }
 
         if (state.isEmptyFtsQuery) {

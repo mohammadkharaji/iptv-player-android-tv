@@ -16,6 +16,7 @@ import com.player.iptv.R
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
@@ -62,6 +63,7 @@ class AppUpdateManager
         private val releaseApiUrl: String = "https://api.github.com/repos/${BuildConfig.GITHUB_REPO}/releases/latest",
     ) {
         private val appContext = context.applicationContext
+        private val downloadMutex = Mutex()
         private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
         private val safeApiClient: OkHttpClient =
@@ -136,16 +138,16 @@ class AppUpdateManager
                             return@withContext UpdateCheckResult.UpToDate
                         }
 
-                        prefs.edit().putLong(KEY_LAST_CHECK_TIME, now).apply()
-
                         val normalizedRemote = VersionComparator.normalize(tagName)
                         if (!VersionComparator.isRemoteVersionNewer(normalizedRemote, currentVersionName())) {
+                            prefs.edit().putLong(KEY_LAST_CHECK_TIME, now).apply()
                             return@withContext UpdateCheckResult.UpToDate
                         }
 
                         if (!force) {
                             val skipped = prefs.getString(KEY_SKIPPED_VERSION, null)
                             if (!skipped.isNullOrBlank() && VersionComparator.normalize(skipped) == normalizedRemote) {
+                                prefs.edit().putLong(KEY_LAST_CHECK_TIME, now).apply()
                                 return@withContext UpdateCheckResult.UpToDate
                             }
                         }
@@ -243,6 +245,7 @@ class AppUpdateManager
                                 ?.trim()
                                 .orEmpty()
 
+                        prefs.edit().putLong(KEY_LAST_CHECK_TIME, now).apply()
                         UpdateCheckResult.Available(
                             UpdateInfo(
                                 versionName = tagName,
@@ -285,112 +288,121 @@ class AppUpdateManager
                     )
                 }
 
-                val updatesDir = File(appContext.cacheDir, UPDATES_DIR_NAME).apply { mkdirs() }
-                updatesDir.listFiles()?.forEach { it.delete() }
-
-                val sanitizedVersion = info.versionName.replace(Regex("[^A-Za-z0-9._-]"), "_")
-                val partFile = File(updatesDir, "update-$sanitizedVersion.apk.part")
-                val finalFile = File(updatesDir, "update-$sanitizedVersion.apk")
-
+                if (!downloadMutex.tryLock()) {
+                    return@withContext Result.failure(
+                        IllegalStateException(appContext.getString(R.string.update_status_starting)),
+                    )
+                }
                 try {
-                    executeValidatedGet(safeDownloadClient, info.apkUrl).use { response ->
-                        if (!response.isSuccessful) {
-                            partFile.delete()
-                            return@withContext Result.failure(
-                                IllegalStateException(
-                                    appContext.getString(R.string.update_error_download_http, response.code),
-                                ),
-                            )
-                        }
+                    val updatesDir = File(appContext.cacheDir, UPDATES_DIR_NAME).apply { mkdirs() }
+                    updatesDir.listFiles()?.forEach { it.delete() }
 
-                        val body =
-                            response.body
-                                ?: return@withContext Result.failure(
+                    val sanitizedVersion = info.versionName.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                    val partFile = File(updatesDir, "update-$sanitizedVersion.apk.part")
+                    val finalFile = File(updatesDir, "update-$sanitizedVersion.apk")
+
+                    try {
+                        executeValidatedGet(safeDownloadClient, info.apkUrl).use { response ->
+                            if (!response.isSuccessful) {
+                                partFile.delete()
+                                return@withContext Result.failure(
                                     IllegalStateException(
-                                        appContext.getString(R.string.update_error_empty_download_body),
+                                        appContext.getString(R.string.update_error_download_http, response.code),
                                     ),
                                 )
-
-                        val contentLength = body.contentLength()
-                        val totalBytes = if (contentLength > 0L) contentLength else info.apkSizeBytes
-
-                        var downloadedBytes = 0L
-                        var bytesSinceLastReport = 0L
-                        val buffer = ByteArray(16 * 1024)
-
-                        body.byteStream().use { input ->
-                            FileOutputStream(partFile).use { output ->
-                                while (true) {
-                                    coroutineContext.ensureActive()
-                                    val read = input.read(buffer)
-                                    if (read == -1) break
-                                    output.write(buffer, 0, read)
-                                    downloadedBytes += read
-                                    bytesSinceLastReport += read
-
-                                    if (bytesSinceLastReport >= PROGRESS_CHUNK_BYTES) {
-                                        bytesSinceLastReport = 0L
-                                        val percent = computePercent(downloadedBytes, totalBytes)
-                                        onProgress(downloadedBytes, totalBytes, percent)
-                                    }
-                                }
-                                output.flush()
                             }
-                        }
 
-                        coroutineContext.ensureActive()
+                            val body =
+                                response.body
+                                    ?: return@withContext Result.failure(
+                                        IllegalStateException(
+                                            appContext.getString(R.string.update_error_empty_download_body),
+                                        ),
+                                    )
 
-                        if (contentLength > 0L && downloadedBytes != contentLength) {
-                            partFile.delete()
-                            return@withContext Result.failure(
-                                IOException(
-                                    appContext.getString(
-                                        R.string.update_error_size_mismatch_content_length,
-                                        downloadedBytes,
-                                        contentLength,
+                            val contentLength = body.contentLength()
+                            val totalBytes = if (contentLength > 0L) contentLength else info.apkSizeBytes
+
+                            var downloadedBytes = 0L
+                            var bytesSinceLastReport = 0L
+                            val buffer = ByteArray(16 * 1024)
+
+                            body.byteStream().use { input ->
+                                FileOutputStream(partFile).use { output ->
+                                    while (true) {
+                                        coroutineContext.ensureActive()
+                                        val read = input.read(buffer)
+                                        if (read == -1) break
+                                        output.write(buffer, 0, read)
+                                        downloadedBytes += read
+                                        bytesSinceLastReport += read
+
+                                        if (bytesSinceLastReport >= PROGRESS_CHUNK_BYTES) {
+                                            bytesSinceLastReport = 0L
+                                            val percent = computePercent(downloadedBytes, totalBytes)
+                                            onProgress(downloadedBytes, totalBytes, percent)
+                                        }
+                                    }
+                                    output.flush()
+                                }
+                            }
+
+                            coroutineContext.ensureActive()
+
+                            if (contentLength > 0L && downloadedBytes != contentLength) {
+                                partFile.delete()
+                                return@withContext Result.failure(
+                                    IOException(
+                                        appContext.getString(
+                                            R.string.update_error_size_mismatch_content_length,
+                                            downloadedBytes,
+                                            contentLength,
+                                        ),
                                     ),
-                                ),
-                            )
-                        }
-                        if (info.apkSizeBytes > 0L && downloadedBytes != info.apkSizeBytes) {
-                            partFile.delete()
-                            return@withContext Result.failure(
-                                IOException(
-                                    appContext.getString(
-                                        R.string.update_error_size_mismatch_expected,
-                                        downloadedBytes,
-                                        info.apkSizeBytes,
+                                )
+                            }
+                            if (info.apkSizeBytes > 0L && downloadedBytes != info.apkSizeBytes) {
+                                partFile.delete()
+                                return@withContext Result.failure(
+                                    IOException(
+                                        appContext.getString(
+                                            R.string.update_error_size_mismatch_expected,
+                                            downloadedBytes,
+                                            info.apkSizeBytes,
+                                        ),
                                     ),
-                                ),
-                            )
+                                )
+                            }
+
+                            if (!info.sha256Url.isNullOrBlank()) {
+                                verifySha256FromUrl(partFile, info.sha256Url, info.apkUrl)
+                            }
+
+                            verifyApkSigningCertificates(appContext, partFile).getOrThrow()
+
+                            onProgress(downloadedBytes, totalBytes.coerceAtLeast(downloadedBytes), 100)
+
+                            if (finalFile.exists()) {
+                                finalFile.delete()
+                            }
+                            if (!partFile.renameTo(finalFile)) {
+                                partFile.copyTo(finalFile, overwrite = true)
+                                partFile.delete()
+                            }
+
+                            Result.success(finalFile)
                         }
-
-                        if (!info.sha256Url.isNullOrBlank()) {
-                            verifySha256FromUrl(partFile, info.sha256Url, info.apkUrl)
-                        }
-
-                        verifyApkSigningCertificates(appContext, partFile).getOrThrow()
-
-                        onProgress(downloadedBytes, totalBytes.coerceAtLeast(downloadedBytes), 100)
-
-                        if (finalFile.exists()) {
-                            finalFile.delete()
-                        }
-                        if (!partFile.renameTo(finalFile)) {
-                            partFile.copyTo(finalFile, overwrite = true)
-                            partFile.delete()
-                        }
-
-                        Result.success(finalFile)
+                    } catch (e: CancellationException) {
+                        partFile.delete()
+                        finalFile.delete()
+                        throw e
+                    } catch (e: Exception) {
+                        partFile.delete()
+                        finalFile.delete()
+                        Result.failure(e)
                     }
-                } catch (e: CancellationException) {
-                    partFile.delete()
-                    finalFile.delete()
-                    throw e
-                } catch (e: Exception) {
-                    partFile.delete()
-                    finalFile.delete()
-                    Result.failure(e)
+                } finally {
+                    downloadMutex.unlock()
                 }
             }
 

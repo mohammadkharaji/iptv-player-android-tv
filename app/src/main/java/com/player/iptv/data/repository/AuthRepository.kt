@@ -33,7 +33,8 @@ class AuthRepository(
     ): AuthResult =
         withContext(Dispatchers.IO) {
             try {
-                val api = ApiClient.getApiService(serverUrl)
+                val normalizedUrl = ApiClient.normalizeAndValidateBaseUrl(serverUrl, context).trimEnd('/')
+                val api = ApiClient.getApiService(normalizedUrl)
                 val response = api.authenticate(username, password)
 
                 if (response.isSuccessful && response.body() != null) {
@@ -46,8 +47,8 @@ class AuthRepository(
                         userInfo.auth == 1 &&
                         userInfo.status.equals("Active", ignoreCase = true)
                     ) {
-                        // Save session
-                        sessionManager.saveSession(serverUrl, username, password, loginResponse)
+                        // Save normalized session URL so stream builders always have a scheme
+                        sessionManager.saveSession(normalizedUrl, username, password, loginResponse)
                         AuthResult.Success(loginResponse)
                     } else {
                         val fallbackInvalid =

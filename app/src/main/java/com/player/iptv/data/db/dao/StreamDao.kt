@@ -388,8 +388,14 @@ interface StreamDao {
     @Query("SELECT MAX(syncGeneration) FROM streams")
     suspend fun getMaxSyncGeneration(): Long?
 
-    @Query("DELETE FROM streams WHERE syncGeneration != :currentGen")
+    @Query("DELETE FROM streams WHERE syncGeneration < :currentGen")
     suspend fun deleteStaleStreams(currentGen: Long)
+
+    @Query("DELETE FROM streams WHERE streamType = :streamType AND syncGeneration < :currentGen")
+    suspend fun deleteStaleStreamsByType(
+        streamType: String,
+        currentGen: Long,
+    )
 
     @Update
     suspend fun updateStream(stream: StreamEntity)

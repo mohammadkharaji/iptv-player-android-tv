@@ -25,9 +25,15 @@ import com.player.iptv.ui.login.LoginActivity
 import com.player.iptv.ui.tv.TvDialogHelper
 import com.player.iptv.ui.tv.TvFocusHelper
 import com.player.iptv.ui.update.UpdateDialog
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class SettingsActivity : AppCompatActivity() {
     private lateinit var binding: ActivitySettingsBinding
@@ -125,14 +131,15 @@ class SettingsActivity : AppCompatActivity() {
                 confirmTextColor = getColor(R.color.accent_orange),
             ) {
                 lifecycleScope.launch {
-                    withContext(Dispatchers.IO) {
+                    withContext(Dispatchers.IO + NonCancellable) {
                         watchProgressManager.clearAll()
                         database.clearAllTables()
                         PosterProxyProvider.clearCache(this@SettingsActivity)
                         clearCoilDiskCache()
                     }
                     container.imageLoader.memoryCache?.clear()
-                    TvChannelSyncScheduler.clearOnLogout(this@SettingsActivity)
+                    AppDatabase.setNeedsResyncV2(this@SettingsActivity)
+                    TvChannelSyncScheduler.clearChannelsNow(this@SettingsActivity)
                     Toast
                         .makeText(
                             this@SettingsActivity,
@@ -203,13 +210,19 @@ class SettingsActivity : AppCompatActivity() {
                 confirmText = getString(R.string.action_confirm_exit),
                 confirmTextColor = getColor(R.color.accent_live),
             ) {
+                val appCtx = applicationContext
+                val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
                 lifecycleScope.launch {
+                    cleanupScope
+                        .launch {
+                            watchProgressManager.clearAll()
+                            database.clearAllTables()
+                            PosterProxyProvider.clearCache(appCtx)
+                            clearCoilDiskCache()
+                        }.join()
+                    container.imageLoader.memoryCache?.clear()
                     sessionManager.clearSession()
-                    TvChannelSyncScheduler.clearOnLogout(this@SettingsActivity)
-                    withContext(Dispatchers.IO) {
-                        watchProgressManager.clearAll()
-                        database.clearAllTables()
-                    }
+                    TvChannelSyncScheduler.clearOnLogout(appCtx)
                     val intent =
                         Intent(this@SettingsActivity, LoginActivity::class.java).apply {
                             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
@@ -233,10 +246,7 @@ class SettingsActivity : AppCompatActivity() {
             withContext(Dispatchers.IO) {
                 sessionManager.getDeviceMacAddress(this@SettingsActivity)
             }
-        val expValue =
-            sessionManager.expirationDate.ifEmpty {
-                getString(R.string.settings_exp_unlimited)
-            }
+        val expValue = formatExpirationDate(sessionManager.expirationDate)
         binding.tvSettingsUser.text = getString(R.string.settings_user_format, sessionManager.username)
         binding.tvSettingsServer.text = getString(R.string.settings_server_format, sessionManager.serverUrl)
         binding.tvSettingsExp.text = getString(R.string.settings_exp_format, expValue)
@@ -245,5 +255,18 @@ class SettingsActivity : AppCompatActivity() {
         binding.tvSettingsMac.text = getString(R.string.settings_mac_format, mac)
         binding.tvSettingsVersion.text =
             getString(R.string.settings_version_format, updateManager.currentVersionName())
+    }
+
+    private fun formatExpirationDate(rawExp: String): String {
+        val trimmed = rawExp.trim()
+        if (trimmed.isEmpty() || trimmed == "0" || trimmed.equals("null", ignoreCase = true)) {
+            return getString(R.string.settings_exp_unlimited)
+        }
+        val epoch = trimmed.toLongOrNull() ?: return trimmed
+        if (epoch <= 0L) return getString(R.string.settings_exp_unlimited)
+        val epochMs = if (epoch > 10_000_000_000L) epoch else epoch * 1000L
+        return runCatching {
+            SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(epochMs))
+        }.getOrDefault(trimmed)
     }
 }

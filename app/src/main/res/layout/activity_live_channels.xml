@@ -243,11 +243,11 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_gravity="bottom"
-                    android:background="#800B0D12"
+                    android:background="#D90B0D12"
                     android:gravity="center"
-                    android:paddingVertical="4dp"
+                    android:paddingVertical="6dp"
                     android:text="@string/live_mini_player_hint"
-                    android:textColor="@color/text_secondary"
+                    android:textColor="@color/text_primary"
                     android:textSize="12sp" />
             </FrameLayout>
         </androidx.constraintlayout.widget.ConstraintLayout>

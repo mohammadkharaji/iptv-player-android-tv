@@ -1,11 +1,14 @@
 package com.player.iptv.ui.tv
 
+import android.app.Activity
 import android.app.Dialog
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.view.LayoutInflater
 import android.view.Window
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
 import com.player.iptv.R
 import com.player.iptv.databinding.DialogTvConfirmBinding
 
@@ -19,6 +22,7 @@ object TvDialogHelper {
         confirmTextColor: Int? = null,
         onConfirm: () -> Unit,
     ) {
+        if (context is Activity && (context.isFinishing || context.isDestroyed)) return
         val dialog = Dialog(context)
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
         val binding = DialogTvConfirmBinding.inflate(LayoutInflater.from(context))
@@ -45,6 +49,22 @@ object TvDialogHelper {
         binding.btnDialogConfirm.setOnClickListener {
             dialog.dismiss()
             onConfirm()
+        }
+
+        if (context is LifecycleOwner) {
+            val observer =
+                object : DefaultLifecycleObserver {
+                    override fun onDestroy(owner: LifecycleOwner) {
+                        if (dialog.isShowing) {
+                            dialog.dismiss()
+                        }
+                        owner.lifecycle.removeObserver(this)
+                    }
+                }
+            context.lifecycle.addObserver(observer)
+            dialog.setOnDismissListener {
+                context.lifecycle.removeObserver(observer)
+            }
         }
 
         dialog.show()

@@ -87,7 +87,11 @@ class IptvPlayerManager
 
         fun initializePlayer(playerView: PlayerView) {
             boundPlayerView = WeakReference(playerView)
-            if (player != null) return
+            player?.let { existing ->
+                playerView.player = existing
+                applyAspectRatio(playerView, currentAspectRatioMode)
+                return
+            }
             if (!scope.isActive) {
                 scope = CoroutineScope(mainDispatcher + Job())
             }
@@ -180,6 +184,7 @@ class IptvPlayerManager
             retryJob = null
             if (currentUrl != url) {
                 retryCount = 0
+                lastVideoAspectRatio = 0f
             }
             currentUrl = url
             currentTitle = title
@@ -300,14 +305,13 @@ class IptvPlayerManager
                     androidx.media3.ui.R.id.exo_content_frame,
                 )
             val targetRatio = mode.forcedAspectRatio ?: lastVideoAspectRatio
-            if (targetRatio > 0f) {
-                contentFrame?.setAspectRatio(targetRatio)
-            }
+            contentFrame?.setAspectRatio(targetRatio)
         }
 
         fun release() {
             retryJob?.cancel()
             retryJob = null
+            boundPlayerView?.get()?.player = null
             boundPlayerView?.clear()
             boundPlayerView = null
             scope.cancel()

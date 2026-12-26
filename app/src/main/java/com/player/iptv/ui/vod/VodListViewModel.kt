@@ -27,17 +27,16 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -130,8 +129,8 @@ class VodListViewModel(
         )
     val uiState: StateFlow<VodListUiState> = _uiState.asStateFlow()
 
-    private val _events = MutableSharedFlow<VodListEvent>(extraBufferCapacity = 16)
-    val events: SharedFlow<VodListEvent> = _events.asSharedFlow()
+    private val _events = Channel<VodListEvent>(Channel.BUFFERED)
+    val events = _events.receiveAsFlow()
 
     private var searchDebounceJob: Job? = null
 
@@ -458,7 +457,7 @@ class VodListViewModel(
             }
             queryParamsFlow.update { it.copy(refreshNonce = System.nanoTime()) }
             if (restoreFocusIndex != null) {
-                _events.emit(
+                _events.send(
                     VodListEvent.RestoreLastSeenFocus(
                         targetIndex = restoreFocusIndex,
                         isEmpty = remainingCount == 0,
@@ -476,11 +475,11 @@ class VodListViewModel(
             withContext(ioDispatcher) {
                 watchProgressManager.removeFromLastSeenAsync(contentType, item.streamId)
             }
-            _events.emit(VodListEvent.EnqueueWatchNextSync)
+            _events.send(VodListEvent.EnqueueWatchNextSync)
             val removedMsg =
                 appContext?.getString(R.string.vod_removed_from_last_seen, item.name)
                     ?: "«${item.name}» از آخرین بازدیدها حذف شد"
-            _events.emit(VodListEvent.ShowToast(removedMsg))
+            _events.send(VodListEvent.ShowToast(removedMsg))
             refreshLastSeen(restoreFocusIndex = removedPosition.takeIf { it >= 0 })
         }
     }
@@ -497,7 +496,7 @@ class VodListViewModel(
                 } else {
                     appContext?.getString(R.string.removed_from_favorites) ?: "از علاقه‌مندی‌ها حذف شد"
                 }
-            _events.emit(VodListEvent.ShowToast(toastMsg))
+            _events.send(VodListEvent.ShowToast(toastMsg))
         }
     }
 

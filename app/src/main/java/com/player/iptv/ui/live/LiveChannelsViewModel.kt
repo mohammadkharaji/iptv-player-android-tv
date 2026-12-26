@@ -20,15 +20,14 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -106,8 +105,8 @@ class LiveChannelsViewModel(
     private val _epgState = MutableStateFlow(LiveEpgUiState())
     val epgState: StateFlow<LiveEpgUiState> = _epgState.asStateFlow()
 
-    private val _events = MutableSharedFlow<LiveChannelsEvent>(extraBufferCapacity = 16)
-    val events: SharedFlow<LiveChannelsEvent> = _events.asSharedFlow()
+    private val _events = Channel<LiveChannelsEvent>(Channel.BUFFERED)
+    val events = _events.receiveAsFlow()
 
     private var epgJob: Job? = null
     private var lastEpgStreamId: Int = -1
@@ -176,8 +175,11 @@ class LiveChannelsViewModel(
 
     private fun handleChannelListEmission(channels: List<ChannelListItem>) {
         if (channels.isEmpty()) {
+            epgJob?.cancel()
+            epgJob = null
             savedStateHandle[KEY_SELECTED_STREAM_ID] = -1
             lastEpgStreamId = -1
+            _epgState.value = LiveEpgUiState()
             _uiState.update {
                 it.copy(
                     channels = emptyList(),
@@ -238,7 +240,7 @@ class LiveChannelsViewModel(
                         sessionManager.ensureLoaded()
                         sessionManager.buildLiveStreamUrl(resolvedPlaying.streamId)
                     }
-                _events.emit(LiveChannelsEvent.PlayInMiniPlayer(resolvedPlaying, streamUrl))
+                _events.send(LiveChannelsEvent.PlayInMiniPlayer(resolvedPlaying, streamUrl))
             }
         }
     }
@@ -287,7 +289,7 @@ class LiveChannelsViewModel(
                     sessionManager.ensureLoaded()
                     sessionManager.buildLiveStreamUrl(channel.streamId)
                 }
-            _events.emit(LiveChannelsEvent.PlayInMiniPlayer(channel, streamUrl))
+            _events.send(LiveChannelsEvent.PlayInMiniPlayer(channel, streamUrl))
         }
     }
 
@@ -303,7 +305,7 @@ class LiveChannelsViewModel(
                     sessionManager.ensureLoaded()
                     sessionManager.buildLiveStreamUrl(channel.streamId)
                 }
-            _events.emit(
+            _events.send(
                 LiveChannelsEvent.OpenFullscreenPlayer(
                     channel = channel,
                     streamUrl = streamUrl,
@@ -337,7 +339,7 @@ class LiveChannelsViewModel(
                 } else {
                     appContext?.getString(R.string.removed_from_favorites) ?: "از علاقه‌مندی‌ها حذف شد"
                 }
-            _events.emit(LiveChannelsEvent.ShowToast(toastMsg))
+            _events.send(LiveChannelsEvent.ShowToast(toastMsg))
         }
     }
 

@@ -31,8 +31,14 @@ interface CategoryDao {
     @Query("SELECT MAX(syncGeneration) FROM categories")
     suspend fun getMaxSyncGeneration(): Long?
 
-    @Query("DELETE FROM categories WHERE syncGeneration != :currentGen")
+    @Query("DELETE FROM categories WHERE syncGeneration < :currentGen")
     suspend fun deleteStaleCategories(currentGen: Long)
+
+    @Query("DELETE FROM categories WHERE type = :type AND syncGeneration < :currentGen")
+    suspend fun deleteStaleCategoriesByType(
+        type: String,
+        currentGen: Long,
+    )
 
     @Query("DELETE FROM categories WHERE type = :type")
     suspend fun clearCategoriesByType(type: String)

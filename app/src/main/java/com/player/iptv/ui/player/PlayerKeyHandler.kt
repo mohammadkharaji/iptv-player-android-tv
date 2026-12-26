@@ -195,6 +195,15 @@ class PlayerKeyHandler(
                     return true
                 }
             }
+        } else if (event.action == KeyEvent.ACTION_UP) {
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_BACK,
+                KeyEvent.KEYCODE_ESCAPE,
+                KeyEvent.KEYCODE_MEDIA_PAUSE,
+                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+                KeyEvent.KEYCODE_MEDIA_PLAY,
+                -> return true
+            }
         }
         host.resetOsdTimer()
         return dispatchSuper(event)

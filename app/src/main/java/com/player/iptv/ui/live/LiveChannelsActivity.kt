@@ -164,7 +164,18 @@ class LiveChannelsActivity :
         channelAdapter.playingStreamId = state.playingChannel?.streamId ?: -1
 
         if (selected != null) {
+            binding.tvDetailName.visibility = View.VISIBLE
+            binding.tvDetailCategory.visibility = View.VISIBLE
+            binding.btnWatchFullscreen.isEnabled = true
+            binding.btnChannelFavorite.isEnabled = true
             renderSelectedChannelDetails(selected, state.currentCategoryTitle)
+        } else if (!state.isLoadingChannels) {
+            lastDetailSignature = null
+            binding.tvDetailName.text = ""
+            binding.tvDetailCategory.text = ""
+            binding.ivDetailLogo.setImageResource(R.drawable.bg_tv_card)
+            binding.btnWatchFullscreen.isEnabled = false
+            binding.btnChannelFavorite.isEnabled = false
         }
     }
 
@@ -280,7 +291,9 @@ class LiveChannelsActivity :
         isBuffering: Boolean,
     ) {
         runOnUiThread {
-            binding.miniLoadingSpinner.visibility = if (isBuffering) View.VISIBLE else View.GONE
+            if (!isFinishing && !isDestroyed) {
+                binding.miniLoadingSpinner.visibility = if (isBuffering) View.VISIBLE else View.GONE
+            }
         }
     }
 
@@ -290,6 +303,7 @@ class LiveChannelsActivity :
         resolutionBadge: String,
     ) {
         runOnUiThread {
+            if (isFinishing || isDestroyed) return@runOnUiThread
             val shortBadge =
                 when {
                     resolutionBadge.isBlank() && width <= 0 && height <= 0 -> ""
@@ -313,7 +327,7 @@ class LiveChannelsActivity :
         isRetrying: Boolean,
     ) {
         runOnUiThread {
-            if (!isRetrying) {
+            if (!isFinishing && !isDestroyed && !isRetrying) {
                 binding.miniLoadingSpinner.visibility = View.GONE
             }
         }
@@ -322,10 +336,11 @@ class LiveChannelsActivity :
     override fun onResume() {
         super.onResume()
         val playing = viewModel.uiState.value.playingChannel
-        if (playing != null && initialMiniPlayerStarted) {
+        if (playing != null && (initialMiniPlayerStarted || !miniPlayerManager.isPlaying())) {
             lifecycleScope.launch {
                 val url = viewModel.resolveLiveStreamUrl(playing.streamId)
                 if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                    initialMiniPlayerStarted = true
                     playInMiniPlayer(playing, url)
                 }
             }

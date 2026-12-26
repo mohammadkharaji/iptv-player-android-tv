@@ -103,6 +103,9 @@ class LoginViewModel
             username: String,
             pass: String,
         ) {
+            if (_uiState.value is LoginUiState.Authenticating || _uiState.value is LoginUiState.Syncing) {
+                return
+            }
             val trimmedRaw = serverUrl.trim()
             val trimmedUser = username.trim()
             val trimmedPass = pass.trim()

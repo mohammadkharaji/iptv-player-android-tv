@@ -103,8 +103,11 @@ class VodAdapter(
 
         fun bind(item: StreamEntity) {
             binding.tvVodTitle.text = item.name
-            binding.tvVodRating.text = if (!item.rating.isNullOrEmpty()) "★ ${item.rating}" else ""
-            binding.tvVodRating.visibility = if (!item.rating.isNullOrEmpty()) View.VISIBLE else View.GONE
+            val ratingText = item.rating?.trim().orEmpty()
+            val ratingValue = ratingText.replace(',', '.').substringBefore('/').toDoubleOrNull()
+            val showRating = ratingText.isNotEmpty() && (ratingValue == null || ratingValue > 0.0)
+            binding.tvVodRating.text = if (showRating) "\u2066★ $ratingText\u2069" else ""
+            binding.tvVodRating.visibility = if (showRating) View.VISIBLE else View.GONE
             updateFavorite(item.isFavorite)
             updateLastSeenMode(item)
 

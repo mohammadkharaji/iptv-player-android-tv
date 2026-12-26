@@ -48,6 +48,14 @@ abstract class AppDatabase : RoomDatabase() {
                 .getSharedPreferences(PREFS_DB_MIGRATION, Context.MODE_PRIVATE)
                 .getBoolean(KEY_NEEDS_RESYNC_V2, false)
 
+        fun setNeedsResyncV2(context: Context) {
+            context.applicationContext
+                .getSharedPreferences(PREFS_DB_MIGRATION, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_NEEDS_RESYNC_V2, true)
+                .apply()
+        }
+
         fun clearNeedsResyncV2(context: Context) {
             context.applicationContext
                 .getSharedPreferences(PREFS_DB_MIGRATION, Context.MODE_PRIVATE)
