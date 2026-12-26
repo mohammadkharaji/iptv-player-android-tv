@@ -60,11 +60,13 @@ class LoginViewModelTest {
     private lateinit var viewModelStore: ViewModelStore
     private lateinit var syncCompletedCount: AtomicInteger
     private lateinit var clearLauncherCount: AtomicInteger
+    private var createdViewModel: LoginViewModel? = null
 
     @Before
     fun setUp() {
         TestSqliteLoader.ensureLoaded()
         application = ApplicationProvider.getApplicationContext()
+        SessionManager.clearStoreForTests(application)
         clearAllPrefs()
 
         database =
@@ -73,6 +75,11 @@ class LoginViewModelTest {
                 .allowMainThreadQueries()
                 .build()
         sessionManager = SessionManager(application)
+        runBlocking {
+            withTimeout(5_000L) {
+                sessionManager.ensureLoaded()
+            }
+        }
         watchProgressManager =
             WatchProgressManager(
                 context = application,
@@ -85,17 +92,22 @@ class LoginViewModelTest {
         viewModelStore = ViewModelStore()
         syncCompletedCount = AtomicInteger(0)
         clearLauncherCount = AtomicInteger(0)
+        createdViewModel = null
     }
 
     @After
     fun tearDown() {
-        viewModelStore.clear()
         runBlocking {
             withTimeout(5_000L) {
+                createdViewModel?.deviceMacAddress?.first { it.isNotEmpty() }
+                sessionManager.awaitPendingWrites()
                 watchProgressManager.awaitPendingWrites()
             }
         }
+        createdViewModel = null
+        viewModelStore.clear()
         WatchProgressManager.clearStoreForTests(database.watchProgressDao())
+        SessionManager.clearStoreForTests(application)
         database.close()
         runCatching { server.shutdown() }
         clearAllPrefs()
@@ -133,9 +145,12 @@ class LoginViewModelTest {
                         watchProgressManager = watchProgressManager,
                         onSyncCompleted = { syncCompletedCount.incrementAndGet() },
                         onClearLauncherState = { clearLauncherCount.incrementAndGet() },
+                        ioDispatcher = mainDispatcherRule.dispatcher,
                     ) as T
             }
-        return ViewModelProvider(viewModelStore, factory)[LoginViewModel::class.java]
+        return ViewModelProvider(viewModelStore, factory)[LoginViewModel::class.java].also {
+            createdViewModel = it
+        }
     }
 
     private fun installHappyXtreamDispatcher(failVodStreams: Boolean = false) {

@@ -17,6 +17,7 @@ import com.player.iptv.testutil.MainDispatcherRule
 import com.player.iptv.testutil.TestSqliteLoader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -263,14 +264,16 @@ class LiveChannelsViewModelTest {
             val vm = createViewModel(epgDebounceMs = 50L)
             withTimeout(5_000L) {
                 vm.uiState.first { !it.isLoadingChannels && it.channels.isNotEmpty() }
-            }
-            mainDispatcherRule.dispatcher.scheduler.advanceTimeBy(60L)
-            mainDispatcherRule.dispatcher.scheduler.runCurrent()
-            val epg =
-                withTimeout(5_000L) {
-                    vm.epgState.first { it.title == "Live News" }
+                vm.epgState.first { it.title.isNotEmpty() }
+                while (vm.epgState.value.title != "Live News") {
+                    mainDispatcherRule.dispatcher.scheduler.advanceTimeBy(60L)
+                    mainDispatcherRule.dispatcher.scheduler.runCurrent()
+                    delay(10L)
                 }
+            }
+            val epg = vm.epgState.value
             assertNotNull(epg)
+            assertEquals("Live News", epg.title)
             assertEquals("Evening bulletin", epg.description)
         }
 }

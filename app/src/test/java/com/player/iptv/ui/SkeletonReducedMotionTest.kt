@@ -76,6 +76,15 @@ class SkeletonReducedMotionTest {
         AppDatabase.clearInstanceForTests()
     }
 
+    private fun waitUntil(condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (!condition() && System.currentTimeMillis() < deadline) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10L)
+        }
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+    }
+
     @Test
     fun liveChannelsActivity_whenReducedMotionEnabled_snapsSkeletonAlphaAndCleansUpOnDestroy() {
         Settings.Global.putFloat(app.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
@@ -87,6 +96,9 @@ class SkeletonReducedMotionTest {
                 .resume()
         val activity = controller.get()
         try {
+            val skeletonView = activity.findViewById<View>(R.id.skeletonLiveChannels)
+            waitUntil { skeletonView.visibility == View.GONE }
+
             val showMethod =
                 LiveChannelsActivity::class.java.getDeclaredMethod("showChannelSkeleton", Boolean::class.javaPrimitiveType).apply {
                     isAccessible = true
@@ -99,7 +111,6 @@ class SkeletonReducedMotionTest {
             showMethod.invoke(activity, true)
             Shadows.shadowOf(Looper.getMainLooper()).idle()
 
-            val skeletonView = activity.findViewById<View>(R.id.skeletonLiveChannels)
             assertEquals(View.VISIBLE, skeletonView.visibility)
             assertEquals(0.7f, skeletonView.alpha, 0.001f)
             val animator = animatorField.get(activity) as? ObjectAnimator
@@ -130,6 +141,9 @@ class SkeletonReducedMotionTest {
                 .resume()
         val activity = controller.get()
         try {
+            val emptyView = activity.findViewById<View>(R.id.layoutVodEmpty)
+            waitUntil { emptyView.visibility == View.VISIBLE }
+
             val showMethod =
                 VodListActivity::class.java.getDeclaredMethod("showVodSkeleton", Boolean::class.javaPrimitiveType).apply {
                     isAccessible = true

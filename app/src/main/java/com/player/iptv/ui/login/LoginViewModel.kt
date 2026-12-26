@@ -16,6 +16,7 @@ import com.player.iptv.data.repository.SyncProgress
 import com.player.iptv.tv.TvChannelManager
 import com.player.iptv.tv.TvChannelSyncScheduler
 import com.player.iptv.tv.WatchNextManager
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -67,6 +68,7 @@ class LoginViewModel
             TvChannelManager.clearAllChannels(appCtx)
             WatchNextManager.clearAll(appCtx)
         },
+        private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     ) : AndroidViewModel(application) {
         private val _uiState = MutableStateFlow<LoginUiState>(LoginUiState.Idle)
         val uiState: StateFlow<LoginUiState> = _uiState.asStateFlow()
@@ -90,7 +92,7 @@ class LoginViewModel
                 _savedUsername.value = sessionManager.username
                 _savedPassword.value = sessionManager.password
                 _deviceMacAddress.value =
-                    withContext(Dispatchers.IO) {
+                    withContext(ioDispatcher) {
                         sessionManager.getDeviceMacAddress(getApplication())
                     }
             }
@@ -139,7 +141,7 @@ class LoginViewModel
                     is AuthResult.Success -> {
                         if (accountChanged) {
                             val appCtx = getApplication<Application>()
-                            withContext(Dispatchers.IO) {
+                            withContext(ioDispatcher) {
                                 watchProgressManager.clearAll()
                                 database.clearAllTables()
                                 onClearLauncherState(appCtx)
