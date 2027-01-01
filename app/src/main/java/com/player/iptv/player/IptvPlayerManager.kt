@@ -24,6 +24,7 @@ import androidx.media3.ui.PlayerView
 import com.player.iptv.IptvApplication
 import com.player.iptv.R
 import com.player.iptv.core.constants.AppConstants
+import com.player.iptv.core.logging.AppLogger
 import com.player.iptv.data.api.ApiClient
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -81,9 +82,12 @@ class IptvPlayerManager
         private val maxRetries = 8
         private var scope = CoroutineScope(mainDispatcher + Job())
         private var retryJob: Job? = null
+        private var stallWatchdogJob: Job? = null
         private var pendingStartPositionMs: Long = 0L
         private var lastVideoAspectRatio: Float = 0f
         private var boundPlayerView: WeakReference<PlayerView>? = null
+        private var knownContentLength: Long = -1L
+        private var warnedNoRangeSupport: Boolean = false
 
         fun initializePlayer(playerView: PlayerView) {
             boundPlayerView = WeakReference(playerView)
@@ -96,25 +100,79 @@ class IptvPlayerManager
                 scope = CoroutineScope(mainDispatcher + Job())
             }
 
-            // 1. Renderers factory with software extension fallback for codecs (AC3, EAC3, DTS)
+            // 1. Renderers factory preferring hardware decoders, with extension fallback for AC3/EAC3/DTS
             val renderersFactory =
                 DefaultRenderersFactory(context).apply {
-                    setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
+                    setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
                     setEnableDecoderFallback(true)
                 }
 
             // 2. Custom OkHttp DataSource with IPTV-friendly User-Agent and redirects (preserving http:// cleartext)
             val appContainer = (context.applicationContext as? IptvApplication)?.container
-            val okHttpClient =
+            val baseOkHttpClient =
                 okHttpClientOverride ?: if (isLiveStream) {
                     appContainer?.liveStreamOkHttpClient ?: ApiClient.getLiveStreamClient()
                 } else {
                     appContainer?.vodStreamOkHttpClient ?: ApiClient.getClient()
                 }
+            val okHttpClient =
+                if (!isLiveStream) {
+                    baseOkHttpClient
+                        .newBuilder()
+                        .addNetworkInterceptor { chain ->
+                            val originalReq = chain.request()
+                            val rawRange = originalReq.header("Range").orEmpty()
+                            val rewrittenReq =
+                                if (knownContentLength > 0L && openRangeRegex.matches(rawRange)) {
+                                    val startStr = rawRange.removePrefix("bytes=").removeSuffix("-")
+                                    val end = knownContentLength - 1L
+                                    originalReq
+                                        .newBuilder()
+                                        .header("Range", "bytes=$startStr-$end")
+                                        .build()
+                                } else {
+                                    originalReq
+                                }
+                            val sentRange = rewrittenReq.header("Range").orEmpty()
+                            val res = chain.proceed(rewrittenReq)
+                            val contentLen = res.header("Content-Length")?.toLongOrNull() ?: -1L
+                            if (contentLen > 0L && knownContentLength <= 0L) {
+                                knownContentLength = contentLen
+                            }
+                            val acceptRanges = res.header("Accept-Ranges").orEmpty()
+                            val contentRange = res.header("Content-Range").orEmpty()
+                            AppLogger.i(
+                                "Http",
+                                "code=${res.code} reqRange=$sentRange " +
+                                    "acceptRanges=$acceptRanges " +
+                                    "contentRange=$contentRange " +
+                                    "len=${res.header("Content-Length").orEmpty()}",
+                            )
+                            if (!warnedNoRangeSupport &&
+                                isIgnoredRangeResponse(res.code, sentRange, contentRange)
+                            ) {
+                                warnedNoRangeSupport = true
+                                AppLogger.w(
+                                    "Http",
+                                    "Server ignored Range header ($sentRange) and returned full stream from byte 0",
+                                )
+                                scope.launch {
+                                    listener?.onError(
+                                        context.getString(R.string.player_server_no_seek_support),
+                                        true,
+                                    )
+                                }
+                            }
+                            res
+                        }.build()
+                } else {
+                    baseOkHttpClient
+                }
             val httpDataSourceFactory =
                 OkHttpDataSource
                     .Factory(okHttpClient)
                     .setUserAgent(AppConstants.PLAYER_USER_AGENT)
+                    .setDefaultRequestProperties(mapOf("Accept-Encoding" to "identity"))
 
             val extractorsFactory =
                 DefaultExtractorsFactory().apply {
@@ -182,13 +240,20 @@ class IptvPlayerManager
         ) {
             retryJob?.cancel()
             retryJob = null
+            cancelStallWatchdog()
             if (currentUrl != url) {
                 retryCount = 0
                 lastVideoAspectRatio = 0f
+                knownContentLength = -1L
+                warnedNoRangeSupport = false
             }
             currentUrl = url
             currentTitle = title
             pendingStartPositionMs = startPositionMs.coerceAtLeast(0L)
+            AppLogger.i(
+                "Player",
+                "playStream live=$isLiveStream startMs=$pendingStartPositionMs title=${title.orEmpty()} url=$url",
+            )
             startStreamInternal(url, pendingStartPositionMs, title)
         }
 
@@ -237,12 +302,14 @@ class IptvPlayerManager
         fun pause() {
             retryJob?.cancel()
             retryJob = null
+            cancelStallWatchdog()
             player?.pause()
         }
 
         fun stop() {
             retryJob?.cancel()
             retryJob = null
+            cancelStallWatchdog()
             player?.stop()
         }
 
@@ -311,6 +378,7 @@ class IptvPlayerManager
         fun release() {
             retryJob?.cancel()
             retryJob = null
+            cancelStallWatchdog()
             boundPlayerView?.get()?.player = null
             boundPlayerView?.clear()
             boundPlayerView = null
@@ -351,7 +419,11 @@ class IptvPlayerManager
                     if (playbackState == Player.STATE_READY) {
                         retryCount = 0
                         pendingStartPositionMs = 0L
+                        cancelStallWatchdog()
+                    } else if (playbackState == Player.STATE_BUFFERING && player?.playWhenReady == true) {
+                        startStallWatchdog()
                     } else if (playbackState == Player.STATE_ENDED) {
+                        cancelStallWatchdog()
                         if (isLiveStream) {
                             // Live .ts streams can hit TCP EOF after ~20m; auto-reconnect seamlessly
                             if (shouldRetryOnError(retryCount, maxRetries, currentUrl != null, null)) {
@@ -379,6 +451,9 @@ class IptvPlayerManager
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     val state = player?.playbackState ?: Player.STATE_IDLE
                     val isBuffering = state == Player.STATE_BUFFERING
+                    if (isPlaying) {
+                        cancelStallWatchdog()
+                    }
                     listener?.onPlaybackStateChanged(effectiveIsPlaying(state, isPlaying), isBuffering)
                 }
 
@@ -388,6 +463,11 @@ class IptvPlayerManager
                 ) {
                     val state = player?.playbackState ?: Player.STATE_IDLE
                     val isBuffering = state == Player.STATE_BUFFERING
+                    if (playWhenReady && isBuffering) {
+                        startStallWatchdog()
+                    } else {
+                        cancelStallWatchdog()
+                    }
                     val actualPlaying = effectiveIsPlaying(state, player?.isPlaying == true)
                     listener?.onPlaybackStateChanged(actualPlaying, isBuffering)
                 }
@@ -408,11 +488,20 @@ class IptvPlayerManager
                         }
                     }
                     val badge = resolveResolutionBadge(w, h)
+                    if (w > 0 && h > 0) {
+                        AppLogger.i("Player", "videoSize=${w}x$h badge=$badge live=$isLiveStream")
+                    }
                     listener?.onVideoSizeChanged(w, h, badge)
                 }
 
                 override fun onPlayerError(error: PlaybackException) {
                     val httpCode = extractHttpResponseCode(error)
+                    AppLogger.e(
+                        "Player",
+                        "onPlayerError live=$isLiveStream http=$httpCode retry=$retryCount/$maxRetries " +
+                            "code=${error.errorCodeName}",
+                        error,
+                    )
                     if (isNonRetryableHttpCode(httpCode)) {
                         retryJob?.cancel()
                         retryJob = null
@@ -462,6 +551,51 @@ class IptvPlayerManager
                 }
             }
 
+        private fun startStallWatchdog() {
+            if (stallWatchdogJob?.isActive == true || currentUrl == null) return
+            val initialBufferedMs = player?.bufferedPosition ?: 0L
+            val initialPosMs = player?.currentPosition ?: 0L
+            val timeoutMs = if (isLiveStream) LIVE_BUFFER_STALL_TIMEOUT_MS else VOD_BUFFER_STALL_TIMEOUT_MS
+            stallWatchdogJob =
+                scope.launch {
+                    delay(timeoutMs)
+                    val exo = player ?: return@launch
+                    if (exo.playbackState != Player.STATE_BUFFERING || !exo.playWhenReady) return@launch
+                    // Do not abort an active seek/download that is making forward progress.
+                    if (exo.bufferedPosition > initialBufferedMs + 500L || exo.currentPosition > initialPosMs + 500L) {
+                        stallWatchdogJob = null
+                        startStallWatchdog()
+                        return@launch
+                    }
+                    val resumePos =
+                        if (!isLiveStream) {
+                            exo.currentPosition.coerceAtLeast(0L).let { if (it > 0L) it else pendingStartPositionMs }
+                        } else {
+                            0L
+                        }
+                    if (!shouldRetryOnError(retryCount, maxRetries, currentUrl != null, null)) {
+                        AppLogger.w("Player", "Buffering stall persisted after max retries pos=$resumePos")
+                        return@launch
+                    }
+                    retryCount++
+                    AppLogger.w(
+                        "Player",
+                        "Buffering stall >${timeoutMs}ms; reconnecting " +
+                            "live=$isLiveStream pos=$resumePos buffered=${exo.bufferedPosition} " +
+                            "attempt=$retryCount/$maxRetries",
+                    )
+                    if (!isLiveStream) {
+                        pendingStartPositionMs = resumePos
+                    }
+                    currentUrl?.let { startStreamInternal(it, resumePos) }
+                }
+        }
+
+        private fun cancelStallWatchdog() {
+            stallWatchdogJob?.cancel()
+            stallWatchdogJob = null
+        }
+
         internal enum class ToggleAction {
             PLAY,
             PAUSE,
@@ -469,6 +603,20 @@ class IptvPlayerManager
         }
 
         companion object {
+            const val LIVE_BUFFER_STALL_TIMEOUT_MS = 20_000L
+            const val VOD_BUFFER_STALL_TIMEOUT_MS = 60_000L
+            private val openRangeRegex = Regex("""^bytes=\d+-$""")
+
+            internal fun isIgnoredRangeResponse(
+                httpCode: Int,
+                sentRange: String,
+                contentRange: String,
+            ): Boolean =
+                httpCode == 200 &&
+                    sentRange.startsWith("bytes=") &&
+                    !sentRange.startsWith("bytes=0-") &&
+                    contentRange.startsWith("bytes 0-")
+
             internal fun resolveToggleAction(
                 playbackState: Int,
                 isPlaying: Boolean,

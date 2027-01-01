@@ -150,7 +150,11 @@ class PlayerKeyHandler(
                         return true
                     }
                 }
-                KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_STEP_BACKWARD -> {
+                KeyEvent.KEYCODE_MEDIA_REWIND,
+                KeyEvent.KEYCODE_MEDIA_STEP_BACKWARD,
+                KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD,
+                KeyEvent.KEYCODE_MEDIA_PREVIOUS,
+                -> {
                     if (!host.isLive) {
                         performSteppedSeekBackward(showOsd = true)
                         return true
@@ -164,7 +168,11 @@ class PlayerKeyHandler(
                         }
                     }
                 }
-                KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_STEP_FORWARD -> {
+                KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
+                KeyEvent.KEYCODE_MEDIA_STEP_FORWARD,
+                KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD,
+                KeyEvent.KEYCODE_MEDIA_NEXT,
+                -> {
                     if (!host.isLive) {
                         performSteppedSeekForward(showOsd = true)
                         return true
@@ -175,14 +183,21 @@ class PlayerKeyHandler(
                     return true
                 }
                 KeyEvent.KEYCODE_MEDIA_PLAY -> {
-                    host.setPausedByUser(false)
-                    host.play()
-                    host.updatePlayPauseIcon(true)
-                    host.showOsd(focusDefaultControl = !host.isOsdControlFocused())
-                    host.resetOsdTimer()
+                    // MStar/Snowa TV remotes map the physical Play/Pause button to scanCode 207 (KEYCODE_MEDIA_PLAY).
+                    if (event.scanCode == SCAN_CODE_MEDIA_PLAY_TOGGLE) {
+                        togglePlaybackAndRefreshOsd()
+                    } else {
+                        host.setPausedByUser(false)
+                        host.play()
+                        host.updatePlayPauseIcon(true)
+                        host.showOsd(focusDefaultControl = !host.isOsdControlFocused())
+                        host.resetOsdTimer()
+                    }
                     return true
                 }
-                KeyEvent.KEYCODE_MEDIA_PAUSE -> {
+                KeyEvent.KEYCODE_MEDIA_PAUSE,
+                KeyEvent.KEYCODE_MEDIA_STOP,
+                -> {
                     host.setPausedByUser(true)
                     host.pause()
                     host.updatePlayPauseIcon(false)
@@ -200,8 +215,17 @@ class PlayerKeyHandler(
                 KeyEvent.KEYCODE_BACK,
                 KeyEvent.KEYCODE_ESCAPE,
                 KeyEvent.KEYCODE_MEDIA_PAUSE,
+                KeyEvent.KEYCODE_MEDIA_STOP,
                 KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
                 KeyEvent.KEYCODE_MEDIA_PLAY,
+                KeyEvent.KEYCODE_MEDIA_REWIND,
+                KeyEvent.KEYCODE_MEDIA_STEP_BACKWARD,
+                KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD,
+                KeyEvent.KEYCODE_MEDIA_PREVIOUS,
+                KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
+                KeyEvent.KEYCODE_MEDIA_STEP_FORWARD,
+                KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD,
+                KeyEvent.KEYCODE_MEDIA_NEXT,
                 -> return true
             }
         }
@@ -253,5 +277,9 @@ class PlayerKeyHandler(
 
     fun resetSeekAcceleration() {
         seekAccelerationTracker.reset()
+    }
+
+    companion object {
+        const val SCAN_CODE_MEDIA_PLAY_TOGGLE = 207
     }
 }

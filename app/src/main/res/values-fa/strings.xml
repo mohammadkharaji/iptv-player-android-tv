@@ -232,6 +232,14 @@
     <string name="settings_connections_format">حداکثر اتصال همزمان: %1$s</string>
     <string name="settings_mac_format">MAC: %1$s</string>
     <string name="settings_version_format">نسخه فعلی: %1$s</string>
+    <string name="settings_btn_logs">لاگ‌های تشخیصی</string>
+    <string name="settings_logs_title">لاگ‌های برنامه</string>
+    <string name="settings_logs_empty">هنوز لاگی ثبت نشده است.</string>
+    <string name="settings_logs_clear">پاک کردن لاگ</string>
+    <string name="settings_logs_cleared">لاگ‌ها پاک شدند</string>
+    <string name="settings_logs_close">بستن</string>
+    <string name="settings_logs_path_format">مسیر فایل: %1$s</string>
+    <string name="player_server_no_seek_support">این سرور از پرش سریع (Seek) پشتیبانی نمی‌کند</string>
 
     <!-- Updater -->
     <string name="update_title">نسخه جدید آماده است</string>

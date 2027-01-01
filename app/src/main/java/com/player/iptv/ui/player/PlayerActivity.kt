@@ -21,6 +21,7 @@ import androidx.recyclerview.widget.SimpleItemAnimator
 import com.player.iptv.IptvApplication
 import com.player.iptv.R
 import com.player.iptv.core.constants.AppConstants
+import com.player.iptv.core.logging.AppLogger
 import com.player.iptv.databinding.ActivityPlayerBinding
 import com.player.iptv.player.IptvPlayerManager
 import com.player.iptv.player.TrackHelper
@@ -381,7 +382,17 @@ class PlayerActivity :
         return super.dispatchGenericMotionEvent(ev)
     }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean = keyHandler.dispatchKeyEvent(event) { super.dispatchKeyEvent(it) }
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && event.keyCode !in IGNORED_LOG_KEYCODES) {
+            val code = event.keyCode
+            AppLogger.i(
+                "Key",
+                "down keyCode=$code (${KeyEvent.keyCodeToString(code)}) " +
+                    "scan=${event.scanCode} live=${viewModel.isLive}",
+            )
+        }
+        return keyHandler.dispatchKeyEvent(event) { super.dispatchKeyEvent(it) }
+    }
 
     // PlaybackListener callbacks
     override fun onPlaybackStateChanged(
@@ -524,6 +535,19 @@ class PlayerActivity :
     }
 
     companion object {
+        private val IGNORED_LOG_KEYCODES =
+            setOf(
+                KeyEvent.KEYCODE_DPAD_UP,
+                KeyEvent.KEYCODE_DPAD_DOWN,
+                KeyEvent.KEYCODE_DPAD_LEFT,
+                KeyEvent.KEYCODE_DPAD_RIGHT,
+                KeyEvent.KEYCODE_DPAD_CENTER,
+                KeyEvent.KEYCODE_ENTER,
+                KeyEvent.KEYCODE_BACK,
+                KeyEvent.KEYCODE_VOLUME_UP,
+                KeyEvent.KEYCODE_VOLUME_DOWN,
+                KeyEvent.KEYCODE_VOLUME_MUTE,
+            )
         const val EXTRA_STREAM_ID = AppConstants.EXTRA_STREAM_ID
         const val EXTRA_STREAM_NAME = AppConstants.EXTRA_STREAM_NAME
         const val EXTRA_STREAM_URL = AppConstants.EXTRA_STREAM_URL

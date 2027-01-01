@@ -1,22 +1,45 @@
 package com.player.iptv.ui.tv
 
 import android.content.Context
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.View
 import android.view.animation.PathInterpolator
 
 object TvFocusHelper {
     private const val FOCUS_DURATION_MS = 160L
+    private const val MOTION_CACHE_TTL_MS = 5_000L
     private val focusInterpolator = PathInterpolator(0.23f, 1f, 0.32f, 1f)
 
-    internal fun isReducedMotionEnabled(context: Context): Boolean =
-        runCatching {
-            Settings.Global.getFloat(
-                context.contentResolver,
-                Settings.Global.ANIMATOR_DURATION_SCALE,
-                1f,
-            ) == 0f
-        }.getOrDefault(false)
+    @Volatile
+    private var cachedReducedMotion: Boolean = false
+
+    @Volatile
+    private var cachedReducedMotionAtMs: Long = Long.MIN_VALUE
+
+    internal fun resetMotionCacheForTest() {
+        cachedReducedMotionAtMs = Long.MIN_VALUE
+        cachedReducedMotion = false
+    }
+
+    internal fun isReducedMotionEnabled(context: Context): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        val last = cachedReducedMotionAtMs
+        if (last != Long.MIN_VALUE && (now - last) in 0L until MOTION_CACHE_TTL_MS) {
+            return cachedReducedMotion
+        }
+        val enabled =
+            runCatching {
+                Settings.Global.getFloat(
+                    context.contentResolver,
+                    Settings.Global.ANIMATOR_DURATION_SCALE,
+                    1f,
+                ) == 0f
+            }.getOrDefault(false)
+        cachedReducedMotion = enabled
+        cachedReducedMotionAtMs = now
+        return enabled
+    }
 
     /**
      * Attaches a smooth zero-allocation TV focus zoom & elevation animation to any View.

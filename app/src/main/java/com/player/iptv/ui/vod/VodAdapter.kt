@@ -114,7 +114,7 @@ class VodAdapter(
             if (!item.streamIcon.isNullOrEmpty()) {
                 binding.ivVodPoster.load(item.streamIcon) {
                     size(360, 430)
-                    crossfade(true)
+                    crossfade(false)
                     placeholder(R.drawable.bg_tv_card)
                     error(R.drawable.bg_tv_card)
                 }

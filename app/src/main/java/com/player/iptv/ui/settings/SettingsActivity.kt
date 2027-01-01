@@ -1,15 +1,20 @@
 package com.player.iptv.ui.settings
 
 import android.content.Intent
+import android.graphics.Typeface
 import android.os.Bundle
 import android.view.View
+import android.widget.ScrollView
+import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import coil.annotation.ExperimentalCoilApi
 import com.player.iptv.BuildConfig
 import com.player.iptv.IptvApplication
 import com.player.iptv.R
+import com.player.iptv.core.logging.AppLogger
 import com.player.iptv.core.session.SessionManager
 import com.player.iptv.core.session.WatchProgressManager
 import com.player.iptv.core.update.AppUpdateManager
@@ -69,6 +74,7 @@ class SettingsActivity : AppCompatActivity() {
         TvFocusHelper.attachButtonFocus(binding.btnSettingsRefresh)
         TvFocusHelper.attachButtonFocus(binding.btnSettingsClearCache)
         TvFocusHelper.attachButtonFocus(binding.btnSettingsCheckUpdate)
+        TvFocusHelper.attachButtonFocus(binding.btnSettingsLogs)
         TvFocusHelper.attachButtonFocus(binding.btnSettingsLogin)
         TvFocusHelper.attachButtonFocus(binding.btnSettingsLogout)
 
@@ -132,14 +138,12 @@ class SettingsActivity : AppCompatActivity() {
             ) {
                 lifecycleScope.launch {
                     withContext(Dispatchers.IO + NonCancellable) {
-                        watchProgressManager.clearAll()
-                        database.clearAllTables()
+                        database.epgDao().clearAll()
                         PosterProxyProvider.clearCache(this@SettingsActivity)
                         clearCoilDiskCache()
                     }
                     container.imageLoader.memoryCache?.clear()
                     AppDatabase.setNeedsResyncV2(this@SettingsActivity)
-                    TvChannelSyncScheduler.clearChannelsNow(this@SettingsActivity)
                     Toast
                         .makeText(
                             this@SettingsActivity,
@@ -192,6 +196,10 @@ class SettingsActivity : AppCompatActivity() {
             }
         }
 
+        binding.btnSettingsLogs.setOnClickListener {
+            showLogsDialog()
+        }
+
         binding.btnSettingsLogin.setOnClickListener {
             val intent =
                 Intent(this, LoginActivity::class.java).apply {
@@ -234,6 +242,52 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         binding.btnSettingsRefresh.requestFocus()
+    }
+
+    private fun showLogsDialog() {
+        lifecycleScope.launch {
+            val logContent =
+                withContext(Dispatchers.IO) {
+                    AppLogger.readRecentLines(200)
+                }
+            val displayText =
+                buildString {
+                    appendLine(getString(R.string.settings_logs_path_format, AppLogger.logFilePath()))
+                    appendLine("---")
+                    append(logContent.ifBlank { getString(R.string.settings_logs_empty) })
+                }
+            val padding = (20 * resources.displayMetrics.density).toInt()
+            val textView =
+                TextView(this@SettingsActivity).apply {
+                    text = displayText
+                    typeface = Typeface.MONOSPACE
+                    textSize = 11f
+                    setTextColor(getColor(R.color.text_primary))
+                    setTextIsSelectable(true)
+                    setPadding(padding, padding, padding, padding)
+                }
+            val scrollView =
+                ScrollView(this@SettingsActivity).apply {
+                    addView(textView)
+                    post { fullScroll(View.FOCUS_DOWN) }
+                }
+            AlertDialog
+                .Builder(this@SettingsActivity)
+                .setTitle(R.string.settings_logs_title)
+                .setView(scrollView)
+                .setNeutralButton(R.string.settings_logs_clear) { _, _ ->
+                    lifecycleScope.launch {
+                        withContext(Dispatchers.IO) { AppLogger.clear() }
+                        Toast
+                            .makeText(
+                                this@SettingsActivity,
+                                R.string.settings_logs_cleared,
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                    }
+                }.setPositiveButton(R.string.settings_logs_close, null)
+                .show()
+        }
     }
 
     @OptIn(ExperimentalCoilApi::class)

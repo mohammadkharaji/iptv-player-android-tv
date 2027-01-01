@@ -11,6 +11,7 @@ import com.google.gson.stream.JsonToken
 import com.player.iptv.BuildConfig
 import com.player.iptv.R
 import com.player.iptv.core.constants.AppConstants
+import com.player.iptv.core.logging.AppLogger
 import com.player.iptv.core.session.SessionManager
 import com.player.iptv.data.api.ApiClient
 import com.player.iptv.data.api.EpisodesMapTypeAdapter
@@ -126,8 +127,11 @@ class IptvRepository(
     fun syncAll(): Flow<SyncProgress> =
         flow {
             if (!syncMutex.tryLock()) {
+                AppLogger.w("Sync", "syncAll skipped: already running")
                 return@flow
             }
+            val syncStartMs = clockMs()
+            AppLogger.i("Sync", "syncAll started")
             try {
                 sessionManager.ensureLoaded()
                 val serverUrl = sessionManager.serverUrl
@@ -324,11 +328,19 @@ class IptvRepository(
                             seriesCats = seriesCatsCount,
                         ),
                 )
+                AppLogger.i(
+                    "Sync",
+                    "syncAll completed in ${clockMs() - syncStartMs}ms " +
+                        "(live=$liveStreamsCount, vod=$vodStreamsCount, series=$seriesStreamsCount, " +
+                        "cats=$liveCatsCount/$vodCatsCount/$seriesCatsCount)",
+                )
                 emit(SyncProgress.Progress(stepFinalizing, 100))
                 emit(SyncProgress.Completed)
             } catch (e: CancellationException) {
+                AppLogger.w("Sync", "syncAll cancelled after ${clockMs() - syncStartMs}ms")
                 throw e
             } catch (e: Exception) {
+                AppLogger.e("Sync", "syncAll failed after ${clockMs() - syncStartMs}ms", e)
                 val genericErr =
                     context?.getString(R.string.sync_error_generic)
                         ?: "خطا در همگام‌سازی اطلاعات"
@@ -415,6 +427,8 @@ class IptvRepository(
                     }
                     JsonToken.BEGIN_ARRAY -> {
                         val batch = ArrayList<E>(batchSize)
+                        var skippedItems = 0
+                        var consecutiveFailures = 0
                         reader.beginArray()
                         while (reader.hasNext()) {
                             if (reader.peek() == JsonToken.NULL) {
@@ -423,11 +437,23 @@ class IptvRepository(
                             }
                             val item =
                                 try {
-                                    adapter.read(reader)
+                                    adapter.read(reader).also { consecutiveFailures = 0 }
                                 } catch (e: CancellationException) {
                                     throw e
-                                } catch (_: Exception) {
-                                    runCatching { reader.skipValue() }
+                                } catch (e: Exception) {
+                                    skippedItems++
+                                    consecutiveFailures++
+                                    val skipResult = runCatching { reader.skipValue() }
+                                    if (skipResult.isFailure || consecutiveFailures >= MAX_CONSECUTIVE_PARSE_FAILURES) {
+                                        AppLogger.e(
+                                            "Sync",
+                                            "Aborting JSON array parse for ${dtoClass.simpleName}: " +
+                                                "skipped=$skippedItems consecutive=$consecutiveFailures " +
+                                                "skipFailed=${skipResult.isFailure}",
+                                            skipResult.exceptionOrNull() ?: e,
+                                        )
+                                        throw e
+                                    }
                                     null
                                 }
                             if (item != null) {
@@ -440,6 +466,12 @@ class IptvRepository(
                                 onBatch(batch.toList())
                                 batch.clear()
                             }
+                        }
+                        if (skippedItems > 0) {
+                            AppLogger.w(
+                                "Sync",
+                                "Skipped $skippedItems malformed items while parsing ${dtoClass.simpleName}",
+                            )
                         }
                         reader.endArray()
                         if (batch.isNotEmpty()) {
@@ -537,6 +569,7 @@ class IptvRepository(
      */
     suspend fun fetchSeriesDetails(seriesId: Int): SeriesInfoResponse? =
         withContext(Dispatchers.IO) {
+            val startMs = clockMs()
             try {
                 sessionManager.ensureLoaded()
                 val api = ApiClient.getApiService(sessionManager.serverUrl)
@@ -565,17 +598,29 @@ class IptvRepository(
                             emptyMap()
                         }
 
+                    val episodeTotal = episodesMap.values.sumOf { it.size }
+                    AppLogger.i(
+                        "Series",
+                        "fetchSeriesDetails id=$seriesId ok in ${clockMs() - startMs}ms " +
+                            "(seasons=${seasonsList.size}, episodes=$episodeTotal)",
+                    )
                     return@withContext SeriesInfoResponse(
                         seasons = seasonsList,
                         info = seriesInfo,
                         episodes = episodesMap,
                     )
                 } else {
+                    AppLogger.w(
+                        "Series",
+                        "fetchSeriesDetails id=$seriesId invalid response http=${response.code()} " +
+                            "in ${clockMs() - startMs}ms",
+                    )
                     response.errorBody()?.close()
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                AppLogger.e("Series", "fetchSeriesDetails id=$seriesId failed in ${clockMs() - startMs}ms", e)
                 if (BuildConfig.DEBUG) Log.e("IptvRepository", "Failed to fetch series details for $seriesId", e)
             }
             return@withContext null
@@ -623,6 +668,7 @@ class IptvRepository(
     companion object {
         const val SYNC_BATCH_SIZE = 500
         const val EPG_TTL_MS = 30L * 60L * 1000L
+        const val MAX_CONSECUTIVE_PARSE_FAILURES = 20
 
         internal fun computeStreamIranianPriority(name: String): Boolean {
             val upper = name.uppercase(Locale.ROOT)

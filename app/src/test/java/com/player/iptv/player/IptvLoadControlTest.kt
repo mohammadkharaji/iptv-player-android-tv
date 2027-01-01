@@ -9,9 +9,9 @@ import org.junit.Test
 @OptIn(UnstableApi::class)
 class IptvLoadControlTest {
     @Test
-    fun vodLoadControl_configuresTwentySecondBackBuffer() {
+    fun vodLoadControl_configuresTenSecondBackBuffer() {
         val vodLoadControl = IptvLoadControl.createVodLoadControl()
-        assertEquals(20_000_000L, vodLoadControl.getBackBufferDurationUs(PlayerId.UNSET))
+        assertEquals(10_000_000L, vodLoadControl.getBackBufferDurationUs(PlayerId.UNSET))
     }
 
     @Test

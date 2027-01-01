@@ -30,6 +30,7 @@ class TvFocusHelperTest {
     @Before
     fun setUp() {
         TestSqliteLoader.ensureLoaded()
+        TvFocusHelper.resetMotionCacheForTest()
         app = ApplicationProvider.getApplicationContext()
     }
 

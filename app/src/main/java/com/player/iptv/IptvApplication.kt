@@ -3,6 +3,7 @@ package com.player.iptv
 import android.app.Application
 import coil.ImageLoader
 import coil.ImageLoaderFactory
+import com.player.iptv.core.logging.AppLogger
 import com.player.iptv.data.db.AppDatabase
 import com.player.iptv.di.AppContainer
 import com.player.iptv.tv.TvChannelSyncScheduler
@@ -20,6 +21,8 @@ class IptvApplication :
 
     override fun onCreate() {
         super.onCreate()
+        AppLogger.init(this)
+        AppLogger.installCrashHandler()
         val appContainer = container
         appContainer.applicationScope.launch {
             appContainer.sessionManager.ensureLoaded()

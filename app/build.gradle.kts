@@ -14,8 +14,8 @@ android {
         applicationId = "com.player.iptv"
         minSdk = 24
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.2.0"
+        versionCode = 4
+        versionName = "1.2.1"
 
         buildConfigField("String", "GITHUB_REPO", "\"mohammadkharaji/iptv-player-android-tv\"")
 

@@ -143,6 +143,20 @@
             android:textColor="@color/accent_emerald"
             android:textSize="16sp" />
 
+        <!-- Diagnostic Logs Button -->
+        <Button
+            android:id="@+id/btnSettingsLogs"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginTop="14dp"
+            android:background="@drawable/bg_tv_card"
+            android:focusable="true"
+            android:gravity="start|center_vertical"
+            android:paddingHorizontal="24dp"
+            android:text="@string/settings_btn_logs"
+            android:textColor="@color/text_secondary"
+            android:textSize="16sp" />
+
         <!-- Login / Switch Account Button -->
         <Button
             android:id="@+id/btnSettingsLogin"

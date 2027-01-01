@@ -232,6 +232,14 @@
     <string name="settings_connections_format">Max Concurrent Connections: %1$s</string>
     <string name="settings_mac_format">MAC: %1$s</string>
     <string name="settings_version_format">Current Version: %1$s</string>
+    <string name="settings_btn_logs">Diagnostic Logs</string>
+    <string name="settings_logs_title">App Logs</string>
+    <string name="settings_logs_empty">No logs recorded yet.</string>
+    <string name="settings_logs_clear">Clear Logs</string>
+    <string name="settings_logs_cleared">Logs cleared</string>
+    <string name="settings_logs_close">Close</string>
+    <string name="settings_logs_path_format">File path: %1$s</string>
+    <string name="player_server_no_seek_support">This server does not support fast seeking</string>
 
     <!-- Updater -->
     <string name="update_title">New Version Available</string>

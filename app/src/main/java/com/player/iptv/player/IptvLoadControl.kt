@@ -30,8 +30,8 @@ object IptvLoadControl {
             .build()
 
     /**
-     * Builds a LoadControl for VOD (Movies & Series) with deeper buffer for smooth playback,
-     * capped at 48 MB to avoid OOM pressure on 1-2 GB RAM Android TV devices.
+     * Builds a LoadControl for VOD (Movies & Series) tuned for 1-2 GB RAM Android TV devices:
+     * caps buffer at 24 MB to curb GC pressure and resumes playback after 2.5s on rebuffer.
      */
     fun createVodLoadControl(): LoadControl =
         DefaultLoadControl
@@ -40,16 +40,16 @@ object IptvLoadControl {
             .setTargetBufferBytes(VOD_TARGET_BUFFER_BYTES)
             .setBufferDurationsMs(
                 // minBufferMs =
-                30_000,
+                20_000,
                 // maxBufferMs =
-                60_000,
+                45_000,
                 // bufferForPlaybackMs =
-                2_500,
+                1_500,
                 // bufferForPlaybackAfterRebufferMs =
-                5_000,
-            ).setBackBuffer(20_000, false)
-            .setPrioritizeTimeOverSizeThresholds(false)
+                2_500,
+            ).setBackBuffer(10_000, false)
+            .setPrioritizeTimeOverSizeThresholds(true)
             .build()
 
-    const val VOD_TARGET_BUFFER_BYTES = 48 * 1024 * 1024
+    const val VOD_TARGET_BUFFER_BYTES = 24 * 1024 * 1024
 }

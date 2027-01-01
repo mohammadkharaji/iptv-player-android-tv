@@ -197,7 +197,7 @@ class ChannelAdapter(
             if (!channel.streamIcon.isNullOrEmpty()) {
                 binding.ivChannelLogo.load(channel.streamIcon) {
                     size(96, 96)
-                    crossfade(true)
+                    crossfade(false)
                     placeholder(R.drawable.bg_tv_card)
                     error(R.drawable.bg_tv_card)
                 }

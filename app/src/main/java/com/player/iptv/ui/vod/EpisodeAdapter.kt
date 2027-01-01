@@ -97,7 +97,7 @@ class EpisodeAdapter(
             if (!imgUrl.isNullOrEmpty()) {
                 binding.ivEpisodeThumb.load(imgUrl) {
                     size(568, 300)
-                    crossfade(true)
+                    crossfade(false)
                     placeholder(R.drawable.bg_tv_card)
                     error(R.drawable.bg_tv_card)
                 }
