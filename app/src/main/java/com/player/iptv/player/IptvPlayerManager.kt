@@ -552,7 +552,7 @@ class IptvPlayerManager
             }
 
         private fun startStallWatchdog() {
-            if (stallWatchdogJob?.isActive == true || currentUrl == null) return
+            if (stallWatchdogJob?.isActive == true || currentUrl == null || warnedNoRangeSupport) return
             val initialBufferedMs = player?.bufferedPosition ?: 0L
             val initialPosMs = player?.currentPosition ?: 0L
             val timeoutMs = if (isLiveStream) LIVE_BUFFER_STALL_TIMEOUT_MS else VOD_BUFFER_STALL_TIMEOUT_MS
@@ -560,6 +560,7 @@ class IptvPlayerManager
                 scope.launch {
                     delay(timeoutMs)
                     val exo = player ?: return@launch
+                    if (warnedNoRangeSupport) return@launch
                     if (exo.playbackState != Player.STATE_BUFFERING || !exo.playWhenReady) return@launch
                     // Do not abort an active seek/download that is making forward progress.
                     if (exo.bufferedPosition > initialBufferedMs + 500L || exo.currentPosition > initialPosMs + 500L) {
