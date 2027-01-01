@@ -134,27 +134,50 @@ class IptvPlayerManager
                                     originalReq
                                 }
                             val sentRange = rewrittenReq.header("Range").orEmpty()
-                            val res = chain.proceed(rewrittenReq)
-                            val contentLen = res.header("Content-Length")?.toLongOrNull() ?: -1L
+                            val isMidStreamRange = sentRange.startsWith("bytes=") && !sentRange.startsWith("bytes=0-")
+                            var res = chain.proceed(rewrittenReq)
+                            var contentLen = res.header("Content-Length")?.toLongOrNull() ?: -1L
+                            if (contentLen > 0L && knownContentLength <= 0L) {
+                                knownContentLength = contentLen
+                            }
+                            var contentRange = res.header("Content-Range").orEmpty()
+                            // Some Xtream/nginx backends intermittently return 200 (byte 0) for Range behind 302.
+                            // Retry the exact Range request briefly after closing the bad 200 body.
+                            var rangeAttempt = 0
+                            while (rangeAttempt < MAX_RANGE_RETRY_ATTEMPTS &&
+                                isIgnoredRangeResponse(res.code, sentRange, contentRange)
+                            ) {
+                                rangeAttempt++
+                                AppLogger.w(
+                                    "Http",
+                                    "Retry Range ($rangeAttempt/$MAX_RANGE_RETRY_ATTEMPTS) " +
+                                        "host=${rewrittenReq.url.host} reqRange=$sentRange got=200",
+                                )
+                                res.close()
+                                Thread.sleep(RANGE_RETRY_DELAY_MS)
+                                res = chain.proceed(rewrittenReq)
+                                contentRange = res.header("Content-Range").orEmpty()
+                            }
+                            contentLen = res.header("Content-Length")?.toLongOrNull() ?: -1L
                             if (contentLen > 0L && knownContentLength <= 0L) {
                                 knownContentLength = contentLen
                             }
                             val acceptRanges = res.header("Accept-Ranges").orEmpty()
-                            val contentRange = res.header("Content-Range").orEmpty()
                             AppLogger.i(
                                 "Http",
-                                "code=${res.code} reqRange=$sentRange " +
+                                "code=${res.code} host=${rewrittenReq.url.host} reqRange=$sentRange " +
                                     "acceptRanges=$acceptRanges " +
                                     "contentRange=$contentRange " +
                                     "len=${res.header("Content-Length").orEmpty()}",
                             )
-                            if (!warnedNoRangeSupport &&
+                            if (isMidStreamRange &&
+                                !warnedNoRangeSupport &&
                                 isIgnoredRangeResponse(res.code, sentRange, contentRange)
                             ) {
                                 warnedNoRangeSupport = true
                                 AppLogger.w(
                                     "Http",
-                                    "Server ignored Range header ($sentRange) and returned full stream from byte 0",
+                                    "Server ignored Range header ($sentRange) after $rangeAttempt retries",
                                 )
                                 scope.launch {
                                     listener?.onError(
@@ -606,6 +629,8 @@ class IptvPlayerManager
         companion object {
             const val LIVE_BUFFER_STALL_TIMEOUT_MS = 20_000L
             const val VOD_BUFFER_STALL_TIMEOUT_MS = 60_000L
+            private const val MAX_RANGE_RETRY_ATTEMPTS = 2
+            private const val RANGE_RETRY_DELAY_MS = 250L
             private val openRangeRegex = Regex("""^bytes=\d+-$""")
 
             internal fun isIgnoredRangeResponse(
