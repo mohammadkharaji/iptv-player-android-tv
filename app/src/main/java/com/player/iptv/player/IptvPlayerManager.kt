@@ -629,8 +629,8 @@ class IptvPlayerManager
         companion object {
             const val LIVE_BUFFER_STALL_TIMEOUT_MS = 20_000L
             const val VOD_BUFFER_STALL_TIMEOUT_MS = 60_000L
-            private const val MAX_RANGE_RETRY_ATTEMPTS = 2
-            private const val RANGE_RETRY_DELAY_MS = 250L
+            private const val MAX_RANGE_RETRY_ATTEMPTS = 12
+            private const val RANGE_RETRY_DELAY_MS = 150L
             private val openRangeRegex = Regex("""^bytes=\d+-$""")
 
             internal fun isIgnoredRangeResponse(
