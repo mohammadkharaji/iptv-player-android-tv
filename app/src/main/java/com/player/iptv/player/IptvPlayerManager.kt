@@ -119,7 +119,7 @@ class IptvPlayerManager
                 if (!isLiveStream) {
                     baseOkHttpClient
                         .newBuilder()
-                        .addNetworkInterceptor { chain ->
+                        .addInterceptor { chain ->
                             val originalReq = chain.request()
                             val rawRange = originalReq.header("Range").orEmpty()
                             val rewrittenReq =
